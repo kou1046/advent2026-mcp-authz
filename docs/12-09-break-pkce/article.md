@@ -140,6 +140,8 @@ claude.ai では省けない守りを、擬似クライアントの側では起�
 
 ### 実際に作ったもの
 
+- https://github.com/kou1046/advent2026-mcp-authz/tree/main/days/12-09-break-pkce
+
 擬似クライアントと攻撃者ページ、それに Day 7 相当の MCP サーバー・Keycloak・Postgres を、`docker compose` でまとめました。Docker と make、jq があれば、`make up` 一発で realm とクライアントの登録まで済みます。
 
 ```sh
