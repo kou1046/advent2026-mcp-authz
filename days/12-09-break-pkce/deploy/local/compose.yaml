@@ -1,0 +1,99 @@
+# 12/9 の手元構成。トンネルも nginx も使わず、全部ローカル（127.0.0.1）。
+#   ブラウザ ── app.localhost:3000  → client（擬似クライアント、claude.ai 役）
+#            ├ attacker.localhost:4000 → attacker（攻撃者ページ。別ホスト＝別オリジン）
+#            └ 127.0.0.1:8180         → keycloak（認可サーバー。ログイン画面もここ）
+#   client / attacker ── keycloak:8080（バックチャネルの /token）、mcp:8080（メモ）
+#   mcp ── db（Postgres。メモを持ち主ごとに置く）
+# app.localhost / attacker.localhost は、ブラウザではループバックに解決されるので hosts いじりは不要。
+name: advent-mcp-09
+
+services:
+  db:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_USER: mcp
+      POSTGRES_PASSWORD: mcp
+      POSTGRES_DB: mcp
+    volumes: ["../../db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro"]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mcp"]
+      interval: 2s
+      retries: 30
+    networks: [local]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # 外から見える URL。issuer やログイン画面の URL はこれで組み立てる。
+      KC_HOSTNAME: http://127.0.0.1:8180
+      # issuer は上の URL のまま、jwks_uri などは来たリクエストのホストで組み立てる。
+      # MCP サーバーがコンテナの中（http://keycloak:8080）からメタデータを読んでも、jwks_uri が届く URL になる。
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [local]
+
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/app.Dockerfile
+      args: { CMD: mcp }
+    image: advent-mcp-09-mcp
+    # issuer は外から見える 127.0.0.1:8180。公開鍵はコンテナの中から keycloak:8080 を直接読む。
+    # aud は、クライアントや攻撃者がコンテナ越しに叩く URL（mcp:8080/mcp）。
+    command: ["-addr", ":8080",
+      "-authorization-server", "http://127.0.0.1:8180",
+      "-authorization-server-internal", "http://keycloak:8080",
+      "-realm", "memo",
+      "-resource", "http://mcp:8080/mcp",
+      "-database-url", "postgres://mcp:mcp@db:5432/mcp"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [local]
+
+  client:
+    build:
+      context: ../..
+      dockerfile: deploy/local/app.Dockerfile
+      args: { CMD: client }
+    image: advent-mcp-09-client
+    # authorize はブラウザが行くので外から見える URL、token はバックチャネルなので keycloak:8080。
+    command: ["-addr", ":3000",
+      "-authorize-url", "http://127.0.0.1:8180/realms/memo/protocol/openid-connect/auth",
+      "-token-url", "http://keycloak:8080/realms/memo/protocol/openid-connect/token",
+      "-client-id", "memo-client",
+      "-redirect-uri", "http://app.localhost:3000/callback",
+      "-mcp-url", "http://mcp:8080/mcp",
+      "-attacker-pixel", "http://attacker.localhost:4000/pixel",
+      "-attacker-page", "http://attacker.localhost:4000",
+      # 守りのトグルと、攻撃者ゾーンに出す罠は起動時に env で渡す（Makefile が組み立てる）。
+      "-pkce", "${CLIENT_PKCE:-s256}",
+      "-check-state=${CHECK_STATE:-true}",
+      "-attack", "${CLIENT_ATTACK:-steal}"]
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [keycloak, mcp]
+    networks: [local]
+
+  attacker:
+    build:
+      context: ../..
+      dockerfile: deploy/local/app.Dockerfile
+      args: { CMD: attacker }
+    image: advent-mcp-09-attacker
+    command: ["-addr", ":4000",
+      "-origin", "http://attacker.localhost:4000",
+      "-authorize-url", "http://127.0.0.1:8180/realms/memo/protocol/openid-connect/auth",
+      "-token-url", "http://keycloak:8080/realms/memo/protocol/openid-connect/token",
+      "-client-id", "memo-client",
+      "-victim-callback", "http://app.localhost:3000/callback",
+      "-mcp-url", "http://mcp:8080/mcp"]
+    ports: ["127.0.0.1:4000:4000"]
+    depends_on: [keycloak, mcp]
+    networks: [local]
+
+networks:
+  local:
