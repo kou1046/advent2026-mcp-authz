@@ -1,0 +1,23 @@
+# 手元で MCP サーバーを立てて、名前付きトンネルで自分のドメインに出す構成。
+#   claude.ai → Cloudflare（WAF・Access）→ cloudflared → mcp
+# Day 2 と違って nginx は置かない。止めるのは全部 Cloudflare のエッジ。
+# 手元からは mcp を 127.0.0.1:8080 で直接叩ける。
+name: advent-mcp-gatekeeper
+
+services:
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    command: ["-addr", ":8080"]
+    ports: ["127.0.0.1:8080:8080"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2025.11.1}
+    # 名前付きトンネル。公開ホスト名（mcp.＜自分のドメイン＞ → http://mcp:8080）は
+    # Cloudflare のダッシュボードで設定し、ここでは発行されたトークンで繋ぐだけ。
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    profiles: [tunnel]
+    depends_on: [mcp]

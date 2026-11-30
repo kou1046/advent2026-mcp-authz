@@ -10,3 +10,9 @@
 # Qiita 投稿用に書き出した PNG・原稿（リポジトリには入れない）
 docs/*/images/qiita/
 docs/*/qiita/
+# 合言葉やトンネルのトークンを書く .env（リポジトリには入れない）
+/days/*/.env
+# direnv（Cloudflare の API トークンなど）と、Terraform の状態（トンネルのトークンや合言葉が入る）
+/days/*/.envrc
+/days/*/deploy/*/.terraform/
+/days/*/deploy/*/terraform.tfstate*

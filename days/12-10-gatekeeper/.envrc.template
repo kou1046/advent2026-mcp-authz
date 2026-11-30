@@ -1,0 +1,9 @@
+# cp .envrc.template .envrc して値を埋め、source .envrc で読み込む（direnv なら direnv allow）。.envrc はリポジトリに入れない。
+#
+# API トークンに要る権限：
+#   アカウント：Cloudflare Tunnel（編集）、Access: Apps and Policies（編集）、Access: Service Tokens（編集）
+#   ゾーン　　：Zone（読み取り）、DNS（編集）、Zone WAF（編集）
+export CLOUDFLARE_API_TOKEN=
+export TF_VAR_account_id=
+# Cloudflare に載せた自分のドメイン。ゾーンはここから引き、MCP サーバーは mcp.＜ドメイン＞ に出す。
+export TF_VAR_domain=example.com
