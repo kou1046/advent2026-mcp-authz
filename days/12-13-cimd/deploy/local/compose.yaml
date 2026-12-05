@@ -1,0 +1,98 @@
+# 手元で MCP サーバーを試す構成。MCP サーバーと認可サーバー（Keycloak）を、別々のトンネル（＝別々のホスト）で公開する。
+#   claude.ai → Cloudflare ┬ cloudflared-mcp → nginx:80（IP で絞る） → mcp（トークンを確かめる。公開鍵は keycloak から直接読む）
+#                          └ cloudflared-as  → nginx:81（ブラウザが来るところだけ誰でも） → keycloak
+# 手元からは mcp を 127.0.0.1:8080、Keycloak を 127.0.0.1:8180 で直接叩ける（管理画面もこちら）。
+# nginx の 8081 と 8082 は、claude.ai の範囲以外 403。
+name: advent-mcp-13
+
+services:
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    image: advent-mcp-12-13
+    # メタデータに書く認可サーバー（Keycloak の realm の issuer）。make tunnel が、認可サーバーのトンネルの URL を渡す。
+    # トークンを確かめる公開鍵は、コンテナの中から Keycloak を直接読みに行く（トンネル越しは nginx が通さない）。
+    command: ["-addr", ":8080", "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8082}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-resource", "${RESOURCE:-}", "-audience", "${AUDIENCE:-}", "-break", "${BREAK:-}"]
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [local]
+
+  # 攻撃者のサーバー。自分のドメインに CIMD 文書（JSON）を配信する。認可サーバーがここを取りに来る。
+  attacker:
+    build:
+      context: ../..
+      dockerfile: deploy/local/attacker.Dockerfile
+    image: advent-attacker-12-13
+    command: ["serve"]
+    environment:
+      ATTACKER_BASE: http://app.evil.example:9000
+      CB: https://cb.evil.example/callback
+    ports: ["127.0.0.1:9000:9000"]
+    # 攻撃者のドメイン（app.evil.example）。認可サーバーはここを許可ドメイン *.evil.example として取りに来る。
+    networks:
+      local:
+        aliases: [app.evil.example]
+
+  # 内部サービス。docker network の中だけ。SSRF の的（本番ならクラウドのメタデータ・社内 API）。
+  # 攻撃者は、許可済みの自分のドメインのサブドメイン（secret.evil.example）を、この内部 IP に解決させる。
+  internal:
+    build:
+      context: ../..
+      dockerfile: deploy/local/internal.Dockerfile
+    image: advent-internal-12-13
+    networks:
+      local:
+        aliases: [secret.evil.example]
+
+  # 認可サーバー。開発モード（データはコンテナの中だけ）なので、作り直すたびに realm も作り直す（keycloak-setup.sh）。
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.0
+    # --features=cimd で CIMD（client_id を URL にする方式）を有効化（26.6 の experimental）。
+    # CIMD 文書のキャッシュを手元では短くする（既定は 5 分〜3 日）。defend をすぐ効かせ、取りに行くのをログで見るため。
+    command: ["start-dev", "--features=cimd",
+      "--spi-client-policy-executor--client-id-metadata-document--min-cache-time=1",
+      "--spi-client-policy-executor--client-id-metadata-document--max-cache-time=1"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # 外から見える URL。issuer やログイン画面の URL はこれで組み立てられる。make tunnel がトンネルの URL を渡す。
+      KC_HOSTNAME: ${AUTH_SERVER:-http://127.0.0.1:8082}
+      # 管理画面は外に出さず、手元から開く。
+      KC_HOSTNAME_ADMIN: http://127.0.0.1:8180
+      KC_PROXY_HEADERS: xforwarded
+      # issuer は外から見える URL のまま、jwks_uri などは来たリクエストのホストで組み立てる。
+      # MCP サーバーがコンテナの中（http://keycloak:8080）からメタデータを読むと、jwks_uri もコンテナの中の URL になる。
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [local]
+
+  nginx:
+    image: nginx:1.30.7-alpine
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    ports: ["127.0.0.1:8081:80", "127.0.0.1:8082:81"]
+    depends_on: [mcp, keycloak]
+    networks: [local]
+
+  cloudflared-mcp:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2025.11.1}
+    command: ["tunnel", "--no-autoupdate", "--url", "http://nginx:80"]
+    profiles: [tunnel]
+    depends_on: [nginx]
+    networks:
+      # nginx が CF-Connecting-IP を信じる相手を、この IP に固定する。
+      local: { ipv4_address: 172.28.0.10 }
+
+  cloudflared-as:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:-2025.11.1}
+    command: ["tunnel", "--no-autoupdate", "--url", "http://nginx:81"]
+    profiles: [tunnel]
+    depends_on: [nginx]
+    networks:
+      local: { ipv4_address: 172.28.0.11 }
+
+networks:
+  local:
+    ipam:
+      config: [{ subnet: 172.28.0.0/24 }]
