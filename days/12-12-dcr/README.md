@@ -43,6 +43,8 @@ go run ./cmd/attacker loot <認可コード>
 
 ## 構成
 
+<p align="center"><img src="../../docs/12-12-dcr/images/architecture.drawio.svg" alt="claude.ai から MCP サーバーと Keycloak までの構成（Day 11 と同じ）に、攻撃者を足した図。nginx は IP 制限なしの素の状態で、/register も誰でも叩ける。攻撃者 mallory も同じトンネルから /register・/token を CLI で叩く" width="800"></p>
+
 Day 11 と同じ（Cloudflare → cloudflared → nginx → MCP サーバー／Keycloak）。攻撃の本編は手元だけで完結し、トンネルは「おまけ」（本物の claude.ai を繋ぐ）でだけ使います。
 
 | パス | 中身 |
