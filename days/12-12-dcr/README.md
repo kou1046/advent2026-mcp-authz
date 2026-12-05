@@ -4,6 +4,8 @@
 
 Day 11 の構成を土台に、認可サーバーの DCR の窓口を**匿名で開けっ放し**にします（Day 4 でかけた Trusted Hosts のポリシーを外す）。さらに nginx の IP 制限も外した、いちばん無防備な素の状態です。この窓口を、攻撃者になって叩きます。攻撃者は「claude」を名乗り、戻り先を自分にしたクライアントを登録し、被害者 alice に罠の認可 URL を踏ませて、認可コードを奪い、alice になりすまして MCP を叩きます。
 
+<p align="center"><img src="../../docs/12-12-dcr/images/try-steal.drawio.svg" alt="攻撃者が user（alice、被害者）に罠のリンクを踏ませ、認可コードが攻撃者へ戻る図" width="560"></p>
+
 ## 動かす
 
 Docker、make、jq、openssl、Go が要ります。手元（`127.0.0.1`）だけで完結します。
