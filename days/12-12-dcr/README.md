@@ -4,7 +4,7 @@
 
 Day 11 の構成を土台に、認可サーバーの DCR の窓口を**匿名で開けっ放し**にします（Day 4 でかけた Trusted Hosts のポリシーを外す）。さらに nginx の IP 制限も外した、いちばん無防備な素の状態です。この窓口を、攻撃者になって叩きます。攻撃者は「claude」を名乗り、戻り先を自分にしたクライアントを登録し、被害者 alice に罠の認可 URL を踏ませて、認可コードを奪い、alice になりすまして MCP を叩きます。
 
-<p align="center"><img src="../../docs/12-12-dcr/images/try-steal.drawio.svg" alt="攻撃者が user（alice、被害者）に罠のリンクを踏ませ、認可コードが攻撃者へ戻る図" width="560"></p>
+<p align="center"><img src="../../docs/12-12-dcr/images/register-no-identity.drawio.svg" alt="DCR の /register が名乗りを確かめないことを示す図。本物の claude と攻撃者が、どちらも client_name: claude で POST /register を送る。攻撃者は redirect_uris を https://evil.example/cb にしている。/register はトークンなしで誰でも叩けて、身元を見ずにどちらも登録する" width="640"></p>
 
 ## 動かす
 
