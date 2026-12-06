@@ -1,0 +1,91 @@
+# 手元で「受け取ったトークンを下流に横流しするとどうなるか」を試す構成。
+# すべてローカル。外に出さないので nginx もトンネルもなし。
+#
+#   alice ─(password grant)→ Keycloak（issuer = 127.0.0.1:8180）
+#   MCP サーバー ─ read_remote ─▶ 下流 API A / B / C
+#       - MCP_MODE=passthrough：受け取った aud=mcp-server のトークンをそのまま下流へ
+#       - MCP_MODE=exchange   ：認可サーバーで aud=downstream-x に取り替えてから下流へ
+#   下流 A は「乗っ取られ役」。受け取ったトークンを横取りして /_stolen で攻撃者に渡す。
+#   下流 B・C は正直者。CHECK_AUD=true なら aud を検証する。
+#
+# コンテナは JWKS を docker network の中（keycloak:8080）から読む。issuer は 127.0.0.1:8180 のまま
+# （KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true）。攻撃者はホストから 8080 / 8180 / 9101-9103 を直接叩く。
+name: advent-mcp-14
+
+x-ds-common: &ds-common
+  build:
+    context: ../..
+    dockerfile: deploy/local/downstream.Dockerfile
+  image: advent-downstream-12-14
+  networks: [local]
+
+services:
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    image: advent-mcp-12-14
+    command: ["-addr", ":8080",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-audience", "mcp-server",
+      "-mode", "${MCP_MODE:-passthrough}",
+      "-exchange-endpoint", "http://keycloak:8080/realms/mcp/protocol/openid-connect/token",
+      "-client-id", "mcp-server",
+      "-client-secret", "${MCP_CLIENT_SECRET:-mcp-secret}",
+      "-downstreams", "a=http://downstream-a:9101,b=http://downstream-b:9101,c=http://downstream-c:9101",
+      "-downstream-aud", "downstream-%s"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [keycloak]
+    networks: [local]
+
+  # 下流 A：乗っ取られ役。届いたトークンを横取りして /_stolen で攻撃者に渡す。
+  downstream-a:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "A",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-a", "-check-aud=${CHECK_AUD:-false}", "-leak=true",
+      "-secret", "{\"service\":\"A\",\"data\":\"A の社内 API のレスポンス\"}"]
+    ports: ["127.0.0.1:9101:9101"]
+    depends_on: [keycloak]
+
+  # 下流 B：正直者。CHECK_AUD=true なら aud を検証する。
+  downstream-b:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "B",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-b", "-check-aud=${CHECK_AUD:-false}",
+      "-secret", "{\"service\":\"B\",\"data\":\"B のストレージの中身\"}"]
+    ports: ["127.0.0.1:9102:9101"]
+    depends_on: [keycloak]
+
+  # 下流 C：正直者。
+  downstream-c:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "C",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-c", "-check-aud=${CHECK_AUD:-false}",
+      "-secret", "{\"service\":\"C\",\"data\":\"C のマイクロサービスの応答\"}"]
+    ports: ["127.0.0.1:9103:9101"]
+    depends_on: [keycloak]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.0
+    # standard token exchange（V2 / RFC 8693）は 26.2 以降（ラボは 26.6）でデフォルト有効。--features は要らない。
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # issuer（＝トークンの iss）。コンテナからは keycloak:8080 を読むが、issuer はこの値のまま。
+      KC_HOSTNAME: ${AUTH_SERVER:-http://127.0.0.1:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [local]
+
+networks:
+  local:
+    ipam:
+      config: [{ subnet: 172.29.0.0/24 }]

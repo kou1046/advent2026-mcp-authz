@@ -163,7 +163,7 @@ claude.ai の個人のコネクターなら、使う人がそれぞれ、自分�
 
 ### 公開する
 
-Day 6 と同じく、Keycloak と MCP サーバーを、別々のトンネルで出します。構成も Day 6 のままで、変えたのは claude.ai の登録のしかた（DCR → 静的登録）だけです。
+[Day 6](https://qiita.com/kou1046/items/a9ac5eca52b1d9671959) と同じく、Keycloak と MCP サーバーを、別々のトンネルで出します。構成も Day 6 のままで、変えたのは claude.ai の登録のしかた（DCR → 静的登録）だけです。
 
 <p align="center"><img src="images/architecture.drawio.svg" alt="claude.ai から MCP サーバーと Keycloak までの構成（Day 6 と同じ）。claude.ai が、トンネルで出した MCP サーバーと Keycloak に繋ぐ。nginx は、ログイン画面まわりだけ誰でも通し、管理画面は外に出さない" width="720"></p>
 <p align="center"><sub><b><i>図9：構成は Day 6 と同じ。変えたのは、claude.ai 用クライアントの登録を DCR から静的登録にしたところだけ</i></b></sub></p>
