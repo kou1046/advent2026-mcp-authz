@@ -5,6 +5,7 @@
 /days/*/authserver
 /days/*/attacker
 /days/*/client
+/days/*/downstream
 # keycloak-setup.sh が書き出す、ランダムに作ったパスワード
 /days/*/.passwords
 # Qiita 投稿用に書き出した PNG・原稿（リポジトリには入れない）
@@ -21,3 +22,5 @@ docs/*/qiita/
 # Qiita 投稿用の原稿と画像（リポジトリには入れない）
 docs/*/article.qiita.md
 docs/*/qiita-images/
+# 図の推敲ログ置き場（まとめ記事用の素材。リポジトリには入れない）
+/days/*/extra/
