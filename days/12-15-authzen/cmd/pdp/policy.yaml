@@ -1,0 +1,33 @@
+# 自作 PDP のポリシー（宣言的）。実験2（grown）。
+#
+# 読み方：action ごとに「これを満たせば allow」を並べる。
+#   subject が roles のどれか1つを持つ → allow。
+#   どの action rule にも当てはまらなければ default（deny）。
+#
+# 判断材料は subject（role）と action だけ。resource（note の id 等）は見ない＝
+# capability レベル。role はリクエストの subject.properties から取る。
+#
+# capability は realm role で配る（ユーザー単位で、自己昇格なし）。
+# スキーマは policy.schema.json で検証できる（任意）。
+
+default: deny
+
+rules:
+  can_read:
+    roles: [reader, writer, admin]
+
+  can_write:
+    roles: [writer, admin]
+
+  can_delete:
+    roles: [admin]        # ← 実験1 には無かった rule。これを足すだけで admin が消せるようになる。
+
+# ---------------------------------------------------------------------------
+# 実験の切り替え（make で POLICY_FILE を差し替える）
+#
+#   実験1（make up / policy.base.yaml）：can_read / can_write だけ。delete の rule は無い。
+#     粒度が素朴で、MCP の中で if role を書いても同じ＝外に出す旨み薄い。
+#
+#   実験2（make grow / この policy.yaml）：can_delete←admin を足す。
+#     新しい権限を、MCP（PEP）無改修で、YAML だけで生やせる。ここに PDP に集約する価値が出る。
+# ---------------------------------------------------------------------------

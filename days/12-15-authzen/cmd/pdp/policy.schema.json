@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Self-made PDP policy",
+  "description": "自作 PDP の宣言的ポリシー。action ごとに、満たせば allow の role を並べる。",
+  "type": "object",
+  "required": ["rules"],
+  "additionalProperties": false,
+  "properties": {
+    "default": {
+      "description": "どの rule にも当てはまらないときの既定。",
+      "enum": ["deny", "allow"],
+      "default": "deny"
+    },
+    "rules": {
+      "description": "action 名 → 許可条件。",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["roles"],
+        "properties": {
+          "roles": {
+            "description": "このどれか1つの role を subject が持てば allow。",
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}
