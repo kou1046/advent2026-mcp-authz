@@ -1,0 +1,7 @@
+# 共有 spec（../../api/openapi.yaml）から、PEP 用の型と HTTP client を生成する。
+# 生成物（authzen.gen.go）は手で触らない。
+package: authzen
+output: authzen.gen.go
+generate:
+  models: true   # Subject / Action / Resource / AccessEvaluationRequest / Decision / AuthzenConfiguration ...
+  client: true   # 低レベル HTTP client（adapter から使う）

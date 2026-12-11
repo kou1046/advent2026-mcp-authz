@@ -1,0 +1,16 @@
+# 実験1：ロールの素朴なチェックだけ。
+#   reader → 読める。writer → 読める＋書ける。delete は誰にも許していない（rule が無い＝default deny）。
+#
+# この粒度なら、MCP の中で if role == "writer" を書いても同じこと＝外（PDP）に出す旨みは薄い。
+# make grow で policy.yaml に差し替えると、delete という新しい権限が、MCP 無改修で生える。
+
+default: deny
+
+rules:
+  can_read:
+    roles: [reader, writer, admin]
+
+  can_write:
+    roles: [writer, admin]
+
+  # can_delete の rule はまだ無い。だから admin でも delete_note は deny（default）。

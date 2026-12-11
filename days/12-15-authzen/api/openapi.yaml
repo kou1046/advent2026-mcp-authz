@@ -1,0 +1,147 @@
+openapi: 3.0.3
+
+info:
+  title: AuthZEN Authorization API (Day 15 subset)
+  version: 0.1.0
+  description: |
+    Day 15 のラボの契約。自作 PDP（server）と MCP サーバー（PEP / client）の両方が、
+    この1つの spec から生成される。OpenID AuthZEN「Authorization API 1.0」の部分集合。
+
+    PEP が「この subject は、この action をしていいか」を問い合わせ、decision（true/false）
+    を受け取る。今日は capability（role）での判定に絞るので、判断に使うのは
+    subject と action のみ。resource は送るが、その素性（owner 等）は見ない。
+
+    上流仕様: https://openid.net/specs/authorization-api-1_0.html
+
+servers:
+  - url: http://127.0.0.1:9200
+    description: ローカルで動かす自作 PDP
+
+paths:
+  /.well-known/authzen-configuration:
+    get:
+      summary: PDP メタデータ（discovery）
+      description: PEP はここを引いて、評価エンドポイントの場所を知る。swap はこの向き先を変えるだけ。
+      operationId: getConfiguration
+      responses:
+        "200":
+          description: PDP の設定
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthzenConfiguration" }
+
+  /access/v1/evaluation:
+    post:
+      summary: Access Evaluation（1 件の認可判断）
+      description: |
+        subject / action / resource（+ context）を受け取り、decision を返す。
+        拒否でも HTTP は 200 で `{"decision": false}`。
+        401 は「PEP が PDP に認証できていない」という別の意味。
+      operationId: accessEvaluation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessEvaluationRequest" }
+      responses:
+        "200":
+          description: 判断結果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decision" }
+        "400":
+          description: 必須フィールド欠落・不正な JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: PEP が PDP に認証できていない
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PEP が PDP を呼ぶときの認証（PDP 自身の保護。判断対象のユーザーとは別）。
+
+  schemas:
+    Subject:
+      type: object
+      description: 誰が。今日のラボでは properties に roles を載せる。
+      required: [type, id]
+      properties:
+        type: { type: string, example: user }
+        id: { type: string, example: alice }
+        properties:
+          type: object
+          additionalProperties: true
+          description: roles など。今日の判断材料。
+          example: { roles: ["reader"] }
+
+    Action:
+      type: object
+      description: 何を。ツールの操作に対応（can_read / can_write / can_delete …）。
+      required: [name]
+      properties:
+        name: { type: string, example: can_write }
+        properties: { type: object, additionalProperties: true }
+
+    Resource:
+      type: object
+      description: |
+        何に。仕様上 type と id は必須なので送るが、今日の capability ポリシーは
+        判断に使わない（owner 等の素性を見ない）。id はツールの引数から分かる。
+      required: [type, id]
+      properties:
+        type: { type: string, example: note }
+        id: { type: string, example: "123" }
+        properties: { type: object, additionalProperties: true }
+
+    Context:
+      type: object
+      description: 状況（時刻など）。任意。
+      additionalProperties: true
+
+    AccessEvaluationRequest:
+      type: object
+      required: [subject, action, resource]
+      properties:
+        subject: { $ref: "#/components/schemas/Subject" }
+        action: { $ref: "#/components/schemas/Action" }
+        resource: { $ref: "#/components/schemas/Resource" }
+        context: { $ref: "#/components/schemas/Context" }
+      example:
+        subject: { type: user, id: alice, properties: { roles: ["reader"] } }
+        action: { name: can_write }
+        resource: { type: note, id: "123" }
+
+    Decision:
+      type: object
+      description: 判断結果（AuthZEN の response）。
+      required: [decision]
+      properties:
+        decision:
+          type: boolean
+          description: true=許可 / false=拒否（拒否でも HTTP は 200）。
+        context:
+          type: object
+          additionalProperties: true
+          description: 理由など（任意・実装依存。標準の reasons フィールドは無い）。
+      example:
+        decision: false
+        context: { reason_user: { "403": "notes:write を持っていない" } }
+
+    AuthzenConfiguration:
+      type: object
+      required: [policy_decision_point, access_evaluation_endpoint]
+      properties:
+        policy_decision_point: { type: string, format: uri, example: "http://127.0.0.1:9200" }
+        access_evaluation_endpoint: { type: string, format: uri, example: "http://127.0.0.1:9200/access/v1/evaluation" }
+
+    Error:
+      type: object
+      properties:
+        status: { type: integer, example: 400 }
+        message: { type: string, example: "subject is required" }
