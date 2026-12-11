@@ -6,6 +6,9 @@ MCP のツール（`read_note` / `write_note` / `delete_note`）の **capability
 
 すべて手元（`127.0.0.1`）で完結します。owner 絞り（どのメモが自分のか）は [Day 7](https://qiita.com/kou1046/items/15c81d7decf9dddd874e) の SQL のまま。resource レベルの認可は次回。
 
+<p align="center"><img src="../../docs/12-15-authzen/images/sequence.drawio.svg" alt="read_note / write_note のシーケンス図。ユーザーが ① seed で認可サーバー（Keycloak）にログインして role 付きトークンをもらい、② そのトークンで MCP サーバー（PEP）の write_note を呼ぶ。MCP は、メモを触りに行く前に ③ PDP に『can_write していい？』（subject の role と action）を聞き、decision: true をもらってから、④ 許可されたら Postgres のメモを読む／書き、⑤ 結果を返す（false なら弾く）。PDP の上には policy.yaml（can_read←reader/writer/admin など）が点線『見て判断』で添えてあり、PDP はそれを見て decision を決める。吹き出しで MCP が『メモを触りに行く前に、PDP に聞くで』と言っている。" width="720"></p>
+<p align="center"><b><i>read_note / write_note の流れ。MCP（PEP）は、メモを触りに行く前にまず PDP に聞き（③）、許可されてからメモを読む／書く（④）。これが check-first</i></b></p>
+
 ## 動かす
 
 Docker、make、jq、openssl、Go が要ります。
