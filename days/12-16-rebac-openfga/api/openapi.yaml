@@ -1,0 +1,207 @@
+openapi: 3.0.3
+
+info:
+  title: AuthZEN Authorization API (Day 16 subset)
+  version: 0.2.0
+  description: |
+    Day 16 のラボの契約。自作 PDP（server）と MCP サーバー（PEP / client）の両方が、
+    この1つの spec から生成される。OpenID AuthZEN「Authorization API 1.0」の部分集合。
+
+    今日はリソース単位の認可（ReBAC）。判断は PDP の裏の OpenFGA が、関係だけで答える。
+    口は2つ：
+      - Access Evaluation（点チェック）：この subject は、この resource に、この action をしていいか。
+      - Resource Search（一覧）：この subject が、この action をできる resource はどれか。
+
+    上流仕様: https://openid.net/specs/authorization-api-1_0.html
+
+servers:
+  - url: http://127.0.0.1:9200
+    description: ローカルで動かす自作 PDP
+
+paths:
+  /.well-known/authzen-configuration:
+    get:
+      summary: PDP メタデータ（discovery）
+      description: PEP はここを引いて、評価エンドポイントと検索エンドポイントの場所を知る。
+      operationId: getConfiguration
+      responses:
+        "200":
+          description: PDP の設定
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthzenConfiguration" }
+
+  /access/v1/evaluation:
+    post:
+      summary: Access Evaluation（1 件の認可判断・点チェック）
+      description: |
+        subject / action / resource（+ context）を受け取り、decision を返す。
+        拒否でも HTTP は 200 で `{"decision": false}`。
+        401 は「PEP が PDP に認証できていない」という別の意味。
+        PDP は裏で OpenFGA の Check に流す（action→relation、resource.id→object）。
+      operationId: accessEvaluation
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessEvaluationRequest" }
+      responses:
+        "200":
+          description: 判断結果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Decision" }
+        "400":
+          description: 必須フィールド欠落・不正な JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: PEP が PDP に認証できていない
+
+  /access/v1/search/resource:
+    post:
+      summary: Resource Search（この subject が action できる resource の一覧）
+      description: |
+        subject / action / resource（type のみ、id は見ない）を受け取り、
+        その subject が action できる resource の一覧を返す。
+        PDP は裏で OpenFGA の ListObjects に流す（逆引き）。
+      operationId: accessSearchResource
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ResourceSearchRequest" }
+      responses:
+        "200":
+          description: 一覧
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResourceSearchResponse" }
+        "400":
+          description: 必須フィールド欠落・不正な JSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: PEP が PDP に認証できていない
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: PEP が PDP を呼ぶときの認証（PDP 自身の保護。判断対象のユーザーとは別）。
+
+  schemas:
+    Subject:
+      type: object
+      description: 誰が。今日は id をそのまま OpenFGA の user（user:alice など）に使う。
+      required: [type, id]
+      properties:
+        type: { type: string, example: user }
+        id: { type: string, example: alice }
+        properties:
+          type: object
+          additionalProperties: true
+
+    Action:
+      type: object
+      description: 何を。ツールの操作に対応（can_read / can_write / can_delete）。
+      required: [name]
+      properties:
+        name: { type: string, example: can_write }
+        properties: { type: object, additionalProperties: true }
+
+    Resource:
+      type: object
+      description: 何に。今日は type と id を OpenFGA の object（note:1 など）に使う。
+      required: [type, id]
+      properties:
+        type: { type: string, example: note }
+        id: { type: string, example: "1" }
+        properties: { type: object, additionalProperties: true }
+
+    ResourceQuery:
+      type: object
+      description: 検索の宛先。type だけ要る（id は見ない＝一覧なので宛先を特定しない）。
+      required: [type]
+      properties:
+        type: { type: string, example: note }
+
+    Context:
+      type: object
+      description: 状況（時刻など）。任意。
+      additionalProperties: true
+
+    AccessEvaluationRequest:
+      type: object
+      required: [subject, action, resource]
+      properties:
+        subject: { $ref: "#/components/schemas/Subject" }
+        action: { $ref: "#/components/schemas/Action" }
+        resource: { $ref: "#/components/schemas/Resource" }
+        context: { $ref: "#/components/schemas/Context" }
+      example:
+        subject: { type: user, id: alice }
+        action: { name: can_write }
+        resource: { type: note, id: "1" }
+
+    Decision:
+      type: object
+      description: 判断結果（AuthZEN の response）。
+      required: [decision]
+      properties:
+        decision:
+          type: boolean
+          description: true=許可 / false=拒否（拒否でも HTTP は 200）。
+        context:
+          type: object
+          additionalProperties: true
+          description: 理由など（任意・実装依存）。
+      example:
+        decision: false
+
+    ResourceSearchRequest:
+      type: object
+      required: [subject, action, resource]
+      properties:
+        subject: { $ref: "#/components/schemas/Subject" }
+        action: { $ref: "#/components/schemas/Action" }
+        resource: { $ref: "#/components/schemas/ResourceQuery" }
+        context: { $ref: "#/components/schemas/Context" }
+      example:
+        subject: { type: user, id: alice }
+        action: { name: can_read }
+        resource: { type: note }
+
+    ResourceSearchResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: subject が action できる resource の一覧。
+          items: { $ref: "#/components/schemas/Resource" }
+      example:
+        results:
+          - { type: note, id: "1" }
+          - { type: note, id: "3" }
+
+    AuthzenConfiguration:
+      type: object
+      required: [policy_decision_point, access_evaluation_endpoint]
+      properties:
+        policy_decision_point: { type: string, format: uri, example: "http://127.0.0.1:9200" }
+        access_evaluation_endpoint: { type: string, format: uri, example: "http://127.0.0.1:9200/access/v1/evaluation" }
+        resource_search_endpoint: { type: string, format: uri, example: "http://127.0.0.1:9200/access/v1/search/resource" }
+
+    Error:
+      type: object
+      properties:
+        status: { type: integer, example: 400 }
+        message: { type: string, example: "subject is required" }

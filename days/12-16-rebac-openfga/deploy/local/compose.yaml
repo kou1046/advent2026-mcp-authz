@@ -1,0 +1,93 @@
+# 手元で「リソース単位の認可（ReBAC）を OpenFGA に外注する」構成。すべてローカル。
+#
+#   alice / bob / carol ─(password grant)→ Keycloak（issuer = 127.0.0.1:8180）
+#   MCP サーバー（PEP）─ ツール実行の前に ─▶ PDP（AuthZEN）に「この操作していい？」を聞く
+#       - PDP は自作 Go（pdp:9200）。中身は OpenFGA への Check / ListObjects＝薄い proxy。
+#       - PEP は PDP の discovery URL（-pdp）しか知らない。判断は全部 PDP の裏の OpenFGA。
+#   関係のタプル（owner / viewer / editor）は OpenFGA（openfga:8080）が持つ。
+#       - 作成・共有のとき、PEP が OpenFGA に直接タプルを Write する（判定は PDP 経由）。
+#       - store "notes" と authorization model は MCP が起動時に用意し、PDP は遅延で引き当てる。
+#
+# コンテナは JWKS を docker network の中（keycloak:8080）から読む。issuer は 127.0.0.1:8180 のまま
+# （KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true）。ドライバ（cmd/exp）はホストから 8080 / 8180 を叩く。
+name: advent-mcp-16
+
+services:
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    image: advent-mcp-12-16
+    command: ["-addr", ":8080",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-audience", "mcp-server",
+      "-database-url", "postgres://mcp:mcp@db:5432/mcp",
+      "-pdp", "${PDP_DISCOVERY:-http://pdp:9200/.well-known/authzen-configuration}",
+      "-fga", "http://openfga:8080"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      keycloak: { condition: service_started }
+      pdp: { condition: service_started }
+      openfga: { condition: service_healthy }
+    networks: [local]
+
+  # メモ本体を置く DB（id で引くだけ。owner 絞りはしない＝関係は OpenFGA が持つ）。
+  # 起動時に db/schema.sql を流す。ボリュームは持たないので、作り直すと中身は消える。
+  db:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_USER: mcp
+      POSTGRES_PASSWORD: mcp
+      POSTGRES_DB: mcp
+    volumes: ["../../db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro"]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mcp"]
+      interval: 2s
+      retries: 30
+    networks: [local]
+
+  # 自作 Go PDP（AuthZEN）。判断は OpenFGA への Check / ListObjects に委ねる＝薄い proxy。
+  pdp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/pdp.Dockerfile
+    image: advent-pdp-12-16
+    environment:
+      ADDR: ":9200"
+      SELF_URL: "http://pdp:9200"
+      FGA_API: "http://openfga:8080"
+    depends_on:
+      openfga: { condition: service_healthy }
+    ports: ["127.0.0.1:9200:9200"]
+    networks: [local]
+
+  # 関係で認可を答える OpenFGA（ReBAC）。memory datastore なので、作り直すと関係も消える。
+  openfga:
+    image: openfga/openfga:v1.8.4
+    command: ["run"]
+    environment:
+      OPENFGA_DATASTORE_ENGINE: memory
+      OPENFGA_LOG_LEVEL: warn
+    ports: ["127.0.0.1:8082:8080"]
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=:8081"]
+      interval: 2s
+      retries: 30
+    networks: [local]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.0
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: ${AUTH_SERVER:-http://127.0.0.1:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [local]
+
+networks:
+  local: {}
