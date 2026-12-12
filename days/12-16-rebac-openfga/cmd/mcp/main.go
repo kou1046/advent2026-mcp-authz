@@ -1,12 +1,12 @@
 // mcp は SDK を使わずに書いた、最低限の MCP サーバー（Streamable HTTP、ステートレス）。
-// ツールは read_note / write_note / delete_note の3つ。
+// ツールは read_note / write_note / delete_note / share_note の4つ。
 //
 // 認可（PEP）：ツールを実行する前に、まず PDP（AuthZEN）に「この操作、していい？」と聞く。
-// 許可されたときだけ本処理へ進む（check-first）。判断ロジックはこの中に無い。
-// -pdp には PDP の discovery URL を渡す。自作 Go PDP でも Keycloak でも、ここを変えるだけ（無改修）。
+// 一覧は Search、点チェックは Evaluation。許可されたときだけ本処理へ進む（check-first）。
+// 判断ロジックはこの中に無い。-pdp には PDP の discovery URL を渡す（ここを変えれば無改修で差し替え）。
 //
-// トークン検証（iss / aud / exp / 署名）は Day 6 のまま。owner 絞りは Day 7 のまま。
-// 今日の新しい層は「capability を PDP に聞く」ところだけ。
+// トークン検証（iss / aud / exp / 署名）は Day 6 のまま。今回は resource レベルの認可（ReBAC）で、
+// 持ち主・共有先は OpenFGA のタプルが持つ（Day 7 の owner 絞り SQL は使わない）。
 //
 //	-break=no-initialize  古い版の initialize だけに「そんなメソッドはない」と返す
 //	-break=no-discover    新しい版の server/discover だけに「そんなメソッドはない」と返す

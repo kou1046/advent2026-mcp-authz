@@ -181,3 +181,27 @@ func (f *Client) Write(ctx context.Context, user, relation, object string) error
 	}).Execute()
 	return err
 }
+
+// DeleteObject は object（例: note:n1）に紐づくタプルを全部消す。
+// メモを消すときに呼ぶ。残すと、一覧の逆引き（ListObjects）が幽霊 id を返し続ける。
+func (f *Client) DeleteObject(ctx context.Context, object string) error {
+	res, err := f.c.Read(ctx).Body(client.ClientReadRequest{Object: &object}).Execute()
+	if err != nil {
+		return fmt.Errorf("read tuples: %w", err)
+	}
+	tuples := res.GetTuples()
+	if len(tuples) == 0 {
+		return nil
+	}
+	deletes := make([]client.ClientTupleKeyWithoutCondition, 0, len(tuples))
+	for _, t := range tuples {
+		k := t.GetKey()
+		deletes = append(deletes, client.ClientTupleKeyWithoutCondition{
+			User: k.GetUser(), Relation: k.GetRelation(), Object: k.GetObject(),
+		})
+	}
+	if _, err := f.c.Write(ctx).Body(client.ClientWriteRequest{Deletes: deletes}).Execute(); err != nil {
+		return fmt.Errorf("delete tuples: %w", err)
+	}
+	return nil
+}

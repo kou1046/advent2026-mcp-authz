@@ -193,6 +193,10 @@ func (s *server) callTool(ctx context.Context, p params) (map[string]any, *rpcEr
 		} else if err != nil {
 			return nil, internal(err)
 		}
+		// メモ本体を消したら、関係のタプルも片づける。残すと一覧の逆引きに幽霊 id が出る。
+		if err := s.fga.DeleteObject(ctx, "note:"+in.ID); err != nil {
+			return nil, internal(fmt.Errorf("関係タプルの削除に失敗: %w", err))
+		}
 		return toolResult(map[string]any{"deleted": in.ID}), nil
 
 	case "share_note":
