@@ -1,6 +1,6 @@
 # 12/16 「このリソースだけ」の認可を、関係で解く（ReBAC / OpenFGA）
 
-記事：[docs/12-16-rebac-openfga](../../docs/12-16-rebac-openfga/article.md)（Qiita 公開後にリンクを差し替え）
+記事：https://qiita.com/kou1046/items/bd2470b2fe8ff5c2443f
 
 メモの共有（オーナー／編集者／閲覧者）のような **リソース単位の認可** を、**関係（ReBAC）** で解きます。関係のタプル（`note:1#owner@alice` など）を **OpenFGA** に持たせ、判断は関係だけで答える。メモ本体を取りに行く前に聞ける（check-first）。
 
