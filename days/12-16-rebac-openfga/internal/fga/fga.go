@@ -5,52 +5,28 @@
 //   - タプル管理（アプリ＝PEP が使う）：Write。作成・共有のときに関係を書く。
 //
 // store と authorization model は MCP が起動時に EnsureStore で用意し、PDP は Resolve で
-// その store 名を引き当てる（.fga ファイルや fga CLI は要らない）。memory datastore なので
+// その store 名を引き当てる（fga CLI は要らない）。memory datastore なので
 // OpenFGA を作り直すと中身は消える。
 package fga
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 
 	"github.com/openfga/go-sdk/client"
+	"github.com/openfga/language/pkg/go/transformer"
 )
 
 // StoreName は MCP と PDP が待ち合わせに使う store 名。
 const StoreName = "notes"
 
-// 関係の宣言（authorization model）。記事の DSL と同じ内容を JSON にしたもの。
+// 関係の宣言（authorization model）。記事と同じ DSL を model.fga に置き、起動時に JSON へ変換する。
+// ソースは DSL（人が読める）、OpenFGA へ渡すのは JSON、という実プロジェクトと同じ形。
 //
-//	type note
-//	  relations
-//	    define owner:  [user]
-//	    define editor: [user] or owner
-//	    define viewer: [user, team#member] or editor
-const modelJSON = `{
-  "schema_version": "1.1",
-  "type_definitions": [
-    { "type": "user" },
-    {
-      "type": "team",
-      "relations": { "member": { "this": {} } },
-      "metadata": { "relations": { "member": { "directly_related_user_types": [ { "type": "user" } ] } } }
-    },
-    {
-      "type": "note",
-      "relations": {
-        "owner":  { "this": {} },
-        "editor": { "union": { "child": [ { "this": {} }, { "computedUserset": { "relation": "owner" } } ] } },
-        "viewer": { "union": { "child": [ { "this": {} }, { "computedUserset": { "relation": "editor" } } ] } }
-      },
-      "metadata": { "relations": {
-        "owner":  { "directly_related_user_types": [ { "type": "user" } ] },
-        "editor": { "directly_related_user_types": [ { "type": "user" } ] },
-        "viewer": { "directly_related_user_types": [ { "type": "user" }, { "type": "team", "relation": "member" } ] }
-      } }
-    }
-  ]
-}`
+//go:embed model.fga
+var modelDSL string
 
 // Client は OpenFGA の HTTP API に向いたクライアント。store/model は EnsureStore か Resolve で確定する。
 type Client struct {
@@ -91,6 +67,10 @@ func (f *Client) EnsureStore(ctx context.Context) error {
 		return f.c.SetAuthorizationModelId(modelID)
 	}
 
+	modelJSON, err := transformer.TransformDSLToJSON(modelDSL)
+	if err != nil {
+		return fmt.Errorf("transform model DSL: %w", err)
+	}
 	var body client.ClientWriteAuthorizationModelRequest
 	if err := json.Unmarshal([]byte(modelJSON), &body); err != nil {
 		return fmt.Errorf("parse model: %w", err)
