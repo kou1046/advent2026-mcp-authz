@@ -4,6 +4,9 @@
 
 [Day 16](https://qiita.com/kou1046/items/bd2470b2fe8ff5c2443f) の ReBAC ラボ（OpenFGA）に、**時間制限つきの共有**（ABAC）を足す増築です。「この note を◯秒だけ閲覧者として貸す」を、関係（`viewer`）はそのまま、**条件（`now < 期限`）を添えて**表します。新しいエンジンは足しません。OpenFGA の **Conditions** で、関係のタプルに条件を1つ付けるだけ。
 
+<p align="center"><img src="../../docs/12-17-abac/images/story.drawio.svg" alt="ユーザーストーリー図。alice が note:n2 の owner。alice が carol に『note:n2 を 10秒だけ共有（viewer・期限つき）』。下に時間の流れ：左『期限内（〜10秒）：✓ carol は読める（一覧 [n2]）』→『10秒経過』→ 右（赤）『期限切れ（10秒〜）：✕ 見えない（一覧 []・点チェックも落ちる）』。" width="561"></p>
+<p align="center"><b><i>alice が carol に note を10秒だけ貸す。期限内は読めて一覧にも出るが、10秒経つと黙って見えなくなる（点チェックも一覧も落ちる）</i></b></p>
+
 Day 16 との違いは3点：
 - `model.fga` に condition `non_expired_grant` を足し、`viewer` に `user with non_expired_grant` を許す。
 - `share_note` に `for_seconds` を足すと、`grant_time`（共有した時刻）/ `grant_duration`（有効期間）を添えた条件つきタプルを書く。
