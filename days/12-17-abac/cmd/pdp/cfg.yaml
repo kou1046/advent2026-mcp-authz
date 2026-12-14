@@ -1,0 +1,7 @@
+# oapi-codegen 設定。openapi.yaml から型とサーバーインターフェースを生成する。
+# 生成物（pdp.gen.go）は手で触らない。実装するのは ServerInterface だけ。
+package: main
+output: pdp.gen.go
+generate:
+  models: true          # Subject / Action / Resource / AccessEvaluationRequest / ... の型
+  std-http-server: true # net/http ベースの ServerInterface と HandlerFromMux

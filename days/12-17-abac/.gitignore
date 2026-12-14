@@ -1,0 +1,5 @@
+# go build の出力（cmd 配下のバイナリ）
+/pdp
+/mcp
+/exp
+/.shared-note
