@@ -1,0 +1,20 @@
+model
+  schema 1.1
+
+type user
+
+type team
+  relations
+    define member: [user]
+
+type note
+  relations
+    define owner: [user]
+    define editor: [user] or owner
+    define viewer: [user, user with non_expired_grant, team#member] or editor
+
+# 時間制限つきの共有（ABAC）。関係（viewer）はそのまま、通すかどうかに条件を添える。
+# grant_time / grant_duration は共有のときタプルに保存する固定値、current_time は判定のとき渡す「いまの値」。
+condition non_expired_grant(current_time: timestamp, grant_time: timestamp, grant_duration: duration) {
+  current_time < grant_time + grant_duration
+}
