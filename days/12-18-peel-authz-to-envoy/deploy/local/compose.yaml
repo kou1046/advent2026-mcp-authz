@@ -1,0 +1,103 @@
+# Day 18：認可（JWT 検証 ＋ PEP）をアプリから Envoy(sidecar) に剥がす構成。すべてローカル。
+#
+#   クライアント ─(Bearer JWT)→ Envoy(:10000) ─▶ MCP(:8080)
+#        issuer(:9000) が JWT を発行し、JWKS を配る（Keycloak の軽量版）。
+#        Envoy の中で：
+#          jwt_authn … JWKS で署名・aud・iss・exp を検証。sub を x-mcp-user に起こす。
+#          ext_authz … body ごと PDP(/ext_authz) に聞く。2xx で通過、それ以外は弾く。
+#        MCP はもう検証も点チェックもしない。x-mcp-user を信じてビジネスだけ。
+#          ただし一覧(read_note)の「読める id 絞り」は MCP に残り、PDP(/access/v1) に聞く。
+#        関係タプル(owner/viewer/editor)は OpenFGA が持つ（12-17 と同じ）。
+#
+# MCP はポートを公開しない（必ず Envoy を通す）。直叩きを試したい人は Envoy を迂回する図を描く。
+name: advent-mcp-18
+
+services:
+  envoy:
+    image: envoyproxy/envoy:v1.31-latest
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    ports:
+      - "127.0.0.1:10000:10000" # 入口（クライアントはここを叩く）
+      - "127.0.0.1:9901:9901"   # Envoy admin（デバッグ用）
+    depends_on:
+      mcp: { condition: service_started }
+      pdp: { condition: service_started }
+      issuer: { condition: service_started }
+    networks: [local]
+
+  # 軽量 JWT 発行所。RS256 で署名、JWKS を配り、/token?sub=<名前> でトークンを返す。
+  issuer:
+    build:
+      context: ../..
+      dockerfile: deploy/local/issuer.Dockerfile
+    image: advent-issuer-12-18
+    environment:
+      ADDR: ":9000"
+      ISS: "http://issuer:9000"
+      AUD: "mcp-server"
+    ports: ["127.0.0.1:9000:9000"] # exp がホストからトークンを取りに来る
+    networks: [local]
+
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    image: advent-mcp-12-18
+    command: ["-addr", ":8080",
+      "-trusted-user-header", "X-Mcp-User",
+      "-database-url", "postgres://mcp:mcp@db:5432/mcp",
+      "-pdp", "${PDP_DISCOVERY:-http://pdp:9200/.well-known/authzen-configuration}",
+      "-fga", "http://openfga:8080"]
+    # ポートは公開しない。入口は Envoy だけ。
+    depends_on:
+      db: { condition: service_healthy }
+      pdp: { condition: service_started }
+      openfga: { condition: service_healthy }
+    networks: [local]
+
+  db:
+    image: postgres:18.6-alpine
+    environment:
+      POSTGRES_USER: mcp
+      POSTGRES_PASSWORD: mcp
+      POSTGRES_DB: mcp
+    volumes: ["../../db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro"]
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mcp"]
+      interval: 2s
+      retries: 30
+    networks: [local]
+
+  # 自作 PDP。/access/v1（AuthZEN、一覧検索に使う）と /ext_authz（Envoy 用アダプタ）の2口。
+  # 判断は OpenFGA への Check / ListObjects に委ねる＝薄い proxy＋アダプタ。
+  pdp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/pdp.Dockerfile
+    image: advent-pdp-12-18
+    environment:
+      ADDR: ":9200"
+      SELF_URL: "http://pdp:9200"
+      FGA_API: "http://openfga:8080"
+    depends_on:
+      openfga: { condition: service_healthy }
+    ports: ["127.0.0.1:9200:9200"]
+    networks: [local]
+
+  openfga:
+    image: openfga/openfga:v1.8.4
+    command: ["run"]
+    environment:
+      OPENFGA_DATASTORE_ENGINE: memory
+      OPENFGA_LOG_LEVEL: info
+    ports: ["127.0.0.1:8082:8080"]
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=:8081"]
+      interval: 2s
+      retries: 30
+    networks: [local]
+
+networks:
+  local: {}
