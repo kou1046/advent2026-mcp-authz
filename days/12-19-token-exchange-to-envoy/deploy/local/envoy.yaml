@@ -1,0 +1,97 @@
+# Envoy（gateway）の設定。MCP の持ち物ではなく、MCP と下流のあいだに独立して立つ。
+# MCP から下流へ出ていくリクエストを受け、トークンを下流宛てに付け替えてから渡す。
+#
+#   MCP からのリクエスト（Authorization: Bearer <aud=MCP のトークン>）
+#     → ext_authz : ヘッダーとパスを交換アダプタ(/exchange)に渡す。
+#                   200 なら、返ってきた Authorization で元のヘッダーを上書きする。それ以外は下流に出さない。
+#     → router    : パスの頭（/a・/b・/c）で下流 A・B・C に振り分ける。頭は落として渡す。
+#
+# Envoy 本体には RFC 8693 のフィルターが無い（credential_injector は client credentials だけ）。
+# だから「交換そのもの」は交換アダプタに任せ、Envoy は「差し替えて通す」だけを受け持つ。
+admin:
+  address:
+    socket_address: { address: 0.0.0.0, port_value: 9901 }
+
+static_resources:
+  listeners:
+  - name: egress
+    address:
+      socket_address: { address: 0.0.0.0, port_value: 10001 }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: egress_http
+          route_config:
+            name: downstreams
+            virtual_hosts:
+            - name: downstreams
+              domains: ["*"]
+              # どのパスがどの下流か。交換アダプタの「パス → audience」と揃えておく。
+              routes:
+              - match: { prefix: "/a/" }
+                route: { cluster: downstream-a, prefix_rewrite: "/" }
+              - match: { prefix: "/b/" }
+                route: { cluster: downstream-b, prefix_rewrite: "/" }
+              - match: { prefix: "/c/" }
+                route: { cluster: downstream-c, prefix_rewrite: "/" }
+          http_filters:
+
+          # トークンの付け替え。交換アダプタが 200 で返した Authorization を、元のリクエストに上書きする。
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              http_service:
+                server_uri:
+                  uri: "http://exchanger:9300"
+                  cluster: exchanger
+                  timeout: 3s
+                # 交換アダプタには /exchange/a/... の形で届く（元のパスの前に付く）。
+                path_prefix: "/exchange"
+                authorization_response:
+                  # ここに書いたヘッダーだけ、交換アダプタの応答から元のリクエストへ写す（既にあれば上書き）。
+                  allowed_upstream_headers:
+                    patterns:
+                    - { exact: "authorization" }
+              # 交換アダプタに渡すヘッダー。届いたトークン（subject_token）だけでいい。
+              allowed_headers:
+                patterns:
+                - { exact: "authorization" }
+              # 交換アダプタが落ちていたら通さない（fail-closed）。付け替え前のトークンを下流に漏らさない。
+              failure_mode_allow: false
+
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+  - name: exchanger
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: exchanger
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: exchanger, port_value: 9300 } } }
+  - name: downstream-a
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: downstream-a
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: downstream-a, port_value: 9101 } } }
+  - name: downstream-b
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: downstream-b
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: downstream-b, port_value: 9101 } } }
+  - name: downstream-c
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: downstream-c
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: downstream-c, port_value: 9101 } } }

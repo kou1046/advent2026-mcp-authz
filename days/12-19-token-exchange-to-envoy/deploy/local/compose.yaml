@@ -1,0 +1,120 @@
+# 手元で「token exchange を Envoy（gateway）に剥がす」を試す構成。土台は 12/14 のラボ。
+# すべてローカル。外に出さないので nginx もトンネルもなし。
+#
+#   alice ─(password grant)→ Keycloak（issuer = 127.0.0.1:8180）
+#   MCP サーバー ─ read_remote ─▶ gateway（Envoy :10001）─▶ 下流 API A / B / C
+#                                    │ ext_authz
+#                                    ▼
+#                                 交換アダプタ（exchanger :9300）─ RFC 8693 ─▶ Keycloak
+#
+#   - MCP は、受け取った aud=mcp-server のトークンを付けたまま gateway へ出すだけ。
+#     交換のコードも、secret も、認可サーバーの token endpoint も持っていない。
+#   - gateway（Envoy＋交換アダプタ）が、下流に届く前に aud=downstream-x のトークンへ付け替える。
+#   - 下流 A・B・C は aud を検証する。付け替わっていなければ 401。
+#
+# コンテナは JWKS を docker network の中（keycloak:8080）から読む。issuer は 127.0.0.1:8180 のまま
+# （KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true）。
+name: advent-mcp-19
+
+x-ds-common: &ds-common
+  build:
+    context: ../..
+    dockerfile: deploy/local/downstream.Dockerfile
+  image: advent-downstream-12-19
+  networks: [local]
+
+services:
+  mcp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/mcp.Dockerfile
+    image: advent-mcp-12-19
+    # 12/14 にあった -exchange-endpoint・-client-id・-client-secret は、もう無い。
+    # 下流の場所は、gateway を指す。
+    command: ["-addr", ":8080",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-audience", "mcp-server",
+      "-mode", "passthrough",
+      "-downstreams", "a=http://gateway:10001/a,b=http://gateway:10001/b,c=http://gateway:10001/c"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [keycloak, gateway]
+    networks: [local]
+
+  # gateway：MCP と下流のあいだに立つ Envoy。ext_authz で交換アダプタに聞き、Authorization を差し替える。
+  gateway:
+    image: envoyproxy/envoy:v1.31-latest
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    ports:
+      - "127.0.0.1:10001:10001" # 出口（MCP はここへ出す。実験では手元からも叩く）
+      - "127.0.0.1:9901:9901"   # Envoy admin（デバッグ用）
+    depends_on: [exchanger, downstream-a, downstream-b, downstream-c]
+    networks: [local]
+
+  # 交換アダプタ：Envoy の ext_authz から呼ばれ、Keycloak に token exchange（RFC 8693）を頼む。
+  # 交換用の client_id・secret と、ユーザー×相手ごとのキャッシュは、ここが持つ。
+  exchanger:
+    build:
+      context: ../..
+      dockerfile: deploy/local/exchanger.Dockerfile
+    image: advent-exchanger-12-19
+    command: ["-addr", ":9300",
+      "-token-endpoint", "http://keycloak:8080/realms/mcp/protocol/openid-connect/token",
+      "-client-id", "${GW_CLIENT_ID:-gateway}",
+      "-client-secret", "${GW_CLIENT_SECRET:-gateway-secret}",
+      "-audience", "downstream-%s",
+      "-no-cache=${NO_CACHE:-false}"]
+    ports: ["127.0.0.1:9300:9300"] # /stats を手元から見る（交換の回数とキャッシュの効き）
+    depends_on: [keycloak]
+    networks: [local]
+
+  # 下流 A・B・C。どれも aud を検証する（自分宛てでないトークンは 401）。
+  # A だけ、届いたトークンを /_stolen で見せる（gateway が何に付け替えたかを、実験で確かめるため）。
+  downstream-a:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "A",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-a", "-check-aud=true", "-leak=true",
+      "-secret", "{\"service\":\"A\",\"data\":\"A の社内 API のレスポンス\"}"]
+    ports: ["127.0.0.1:9101:9101"]
+    depends_on: [keycloak]
+
+  downstream-b:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "B",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-b", "-check-aud=true",
+      "-secret", "{\"service\":\"B\",\"data\":\"B のストレージの中身\"}"]
+    ports: ["127.0.0.1:9102:9101"]
+    depends_on: [keycloak]
+
+  downstream-c:
+    <<: *ds-common
+    command: ["-addr", ":9101", "-name", "C",
+      "-authorization-server", "${AUTH_SERVER:-http://127.0.0.1:8180}/realms/mcp",
+      "-authorization-server-metadata", "http://keycloak:8080/realms/mcp/.well-known/openid-configuration",
+      "-aud", "downstream-c", "-check-aud=true",
+      "-secret", "{\"service\":\"C\",\"data\":\"C のマイクロサービスの応答\"}"]
+    ports: ["127.0.0.1:9103:9101"]
+    depends_on: [keycloak]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6.0
+    # standard token exchange（V2 / RFC 8693）は 26.2 以降（ラボは 26.6）でデフォルト有効。--features は要らない。
+    command: ["start-dev"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # issuer（＝トークンの iss）。コンテナからは keycloak:8080 を読むが、issuer はこの値のまま。
+      KC_HOSTNAME: ${AUTH_SERVER:-http://127.0.0.1:8180}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+    ports: ["127.0.0.1:8180:8080"]
+    networks: [local]
+
+networks:
+  local:
+    ipam:
+      config: [{ subnet: 172.29.19.0/24 }]
