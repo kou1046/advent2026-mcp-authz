@@ -6,18 +6,8 @@
 アプリの手前に置いた **Envoy(sidecar)** に移す。アプリは Envoy が渡す「誰からの認可済みリクエストか」を
 信じて、本来の仕事（ビジネス）だけをやる。
 
-```
-クライアント ─(Bearer JWT)→ Envoy(:10000) ─▶ MCP(:8080)
-                              │
-          ┌── jwt_authn ──────┤  JWKS で署名・aud・iss・exp を検証。sub を x-mcp-user に起こす
-          │   (検証)          │
-          └── ext_authz ──────┤  body ごと PDP に聞く（with_request_body）。2xx 通過 / それ以外は弾く
-              (PEP)           │        │
-                              ▼        ▼
-                             MCP      PDP(:9200)  ─▶ OpenFGA(:8082)
-                         x-mcp-user を   /ext_authz（Envoy 用アダプタ）
-                         信じるだけ      /access/v1（AuthZEN。一覧の id 絞りに使う）
-```
+<p align="center"><img src="../../docs/12-18-peel-authz-to-envoy/images/lab-arch.drawio.svg" alt="6サービスの構成図。クライアント→Envoy(sidecar: jwt_authn 検証 / ext_authz PEP)→MCP→Postgres。jwt_authn は issuer(JWKS) で検証、ext_authz は body を載せて PDP に問い合わせ、PDP は OpenFGA へ。2経路を色分け：青＝Check（点の判定、Envoy に剥がせた）、緑＝Search/ListObjects（一覧の絞り込み、アプリに残った）。" width="699"></p>
+<p align="center"><b><i>青＝Check（点の判定、Envoy に剥がせた）／緑＝Search（一覧の絞り込み、アプリに残った）</i></b></p>
 
 - **検証(jwt_authn)** と **PEP(ext_authz)** は Envoy の中。アプリにはもう無い。
 - トークンは軽量 **issuer(:9000)** が発行（RS256・JWKS）。Keycloak の代わり。`GET /token?sub=<名前>`。
