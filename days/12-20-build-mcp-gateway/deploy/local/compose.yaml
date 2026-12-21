@@ -1,0 +1,87 @@
+# Day 20：claude.ai のような MCP クライアントの手前に「MCP gateway」を立てる構成。すべてローカル。
+#
+#   クライアント ─▶ Envoy(:10000)  ── jwt_authn（aud=gateway を検証）
+#                     │               ── ext_authz ─▶ pdp（tool 名で allow/deny）
+#                     ▼
+#                   aggregator（集約サーバー）── initialize / tools/list を A・B にマージ
+#                     │                 ── tools/call を接頭辞で振り分け ＋ issuer /exchange で aud 付け替え
+#                     ├─▶ mcp-a（aud=mcp-a を検証）
+#                     └─▶ mcp-b（aud=mcp-b を検証）
+#
+#   - 検証は Envoy（jwt_authn）、PEP も Envoy（ext_authz→pdp）。
+#   - 交換（aud=gateway → aud=mcp-a / mcp-b）は集約サーバーが issuer /exchange に頼む。
+#   - mcp-a / mcp-b は同じバイナリ。MCP_AUD / MCP_NAME だけ変える。
+name: advent-mcp-20
+
+services:
+  # 軽量 JWT 発行所。JWKS・/token（aud=gateway）・/exchange（aud 付け替え）を配る。
+  issuer:
+    build:
+      context: ../..
+      dockerfile: deploy/local/go.Dockerfile
+      args: { CMD: issuer }
+    image: advent-issuer-12-20
+    environment: { ISS: "http://issuer:9000", ADDR: ":9000" }
+    ports: ["127.0.0.1:9000:9000"] # exp がここでログイン（/token）する
+    networks: [local]
+
+  # gateway の前段 Envoy。検証(jwt_authn)＋PEP(ext_authz)＋集約サーバーへの routing。
+  envoy:
+    image: envoyproxy/envoy:v1.31-latest
+    command: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+    volumes: ["./envoy.yaml:/etc/envoy/envoy.yaml:ro"]
+    ports:
+      - "127.0.0.1:10000:10000" # クライアントはここを叩く（exp もここ）
+      - "127.0.0.1:9901:9901"   # Envoy admin（デバッグ用）
+    depends_on: [aggregator, pdp, issuer]
+    networks: [local]
+
+  # 簡易 PEP。Envoy ext_authz から呼ばれ、x-mcp-user と body の tool 名で allow/deny。
+  pdp:
+    build:
+      context: ../..
+      dockerfile: deploy/local/go.Dockerfile
+      args: { CMD: pdp }
+    image: advent-pdp-12-20
+    environment: { ADDR: ":9200" }
+    networks: [local]
+
+  # 集約サーバー（今回の肝）。A・B を束ね、tools/call を振り分けつつ backend ごとに token exchange。
+  aggregator:
+    build:
+      context: ../..
+      dockerfile: deploy/local/go.Dockerfile
+      args: { CMD: aggregator }
+    image: advent-aggregator-12-20
+    command: ["-addr", ":9400",
+      "-exchange-endpoint", "http://issuer:9000/exchange",
+      "-backends", "a,http://mcp-a:9500/mcp,mcp-a;b,http://mcp-b:9500/mcp,mcp-b"]
+    depends_on: [issuer, mcp-a, mcp-b]
+    networks: [local]
+
+  # MCP サーバー A。aud=mcp-a を検証する。read_note を1つ持つ。
+  mcp-a:
+    build:
+      context: ../..
+      dockerfile: deploy/local/go.Dockerfile
+      args: { CMD: mcp }
+    image: advent-mcp-12-20
+    environment: { ADDR: ":9500", ISS: "http://issuer:9000", MCP_AUD: "mcp-a", MCP_NAME: "A" }
+    depends_on: [issuer]
+    networks: [local]
+
+  # MCP サーバー B。aud=mcp-b を検証する。同じバイナリ、env だけ違う。
+  mcp-b:
+    build:
+      context: ../..
+      dockerfile: deploy/local/go.Dockerfile
+      args: { CMD: mcp }
+    image: advent-mcp-12-20
+    environment: { ADDR: ":9500", ISS: "http://issuer:9000", MCP_AUD: "mcp-b", MCP_NAME: "B" }
+    depends_on: [issuer]
+    networks: [local]
+
+networks:
+  local:
+    ipam:
+      config: [{ subnet: 172.29.20.0/24 }]
