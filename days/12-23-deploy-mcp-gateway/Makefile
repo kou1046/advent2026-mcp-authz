@@ -76,13 +76,18 @@ $(addprefix push-,$(AUX)): push-%:
 
 # --- Terraform（terraform/）---
 
+# provider のグローバルキャッシュ。これが無いと .terraform/ を消すたび registry から
+# 再 download（AWS provider は重い）。あれば2回目以降はキャッシュから張るだけで速い。
+export TF_PLUGIN_CACHE_DIR := $(HOME)/.terraform.d/plugin-cache
+
 TF := terraform -chdir=terraform
 
 .PHONY: init plan apply output destroy deploy
 
 # plan/apply/destroy の前に毎回 init する。provider/module を足したり更新したときに
-# 取りこぼさないため。init は冪等で、変化が無ければ速い。
+# 取りこぼさないため。plugin cache のおかげで、変化が無ければ download せず速い。
 init:
+	@mkdir -p "$(TF_PLUGIN_CACHE_DIR)"
 	$(TF) init
 
 plan: init
