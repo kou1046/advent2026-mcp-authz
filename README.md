@@ -33,5 +33,5 @@ Qiita アドベントカレンダー：[MCP × OAuth × AuthZEN（2026）](https
 | 21 | 自作した部品が AgentCore のどれに当たるかを並べる | [Qiita](https://qiita.com/kou1046/items/f24233b4fd72b2fa1fe8) | [docs](docs/12-21-mcp-gateway-on-aws) |
 | 22 | AWS で自前で組むなら、の構成を図に落とす | [Qiita](https://qiita.com/kou1046/items/e2633be34cd3edd99dfe) | [docs](docs/12-22-mcp-gateway-on-ecs) |
 | 23 | その構成を実際に AWS に立てて、claude.ai から呼ぶ | [Qiita](https://qiita.com/kou1046/items/105521845734022ca7a5) | [docs](docs/12-23-deploy-mcp-gateway) |
-| 24 | 振り返り | [Qiita](https://qiita.com/kou1046/items/26c9ee0dc2a8e4c2af0c) | — |
+| 24 | 振り返り | [Qiita](https://qiita.com/kou1046/items/26c9ee0dc2a8e4c2af0c) | [docs](docs/12-24-retrospective) |
 | 25 | 番外編：claude.ai は URL のパスを分けると呼びに来ない | [Qiita](https://qiita.com/kou1046/items/ffde6d39ea9ab4f54abf) | [docs](docs/12-25-connector-path) |
