@@ -53,6 +53,8 @@ resource "aws_cognito_user_pool" "this" {
 resource "aws_cognito_user_pool_domain" "this" {
   domain       = "${local.name}-${random_string.cognito_domain.result}"
   user_pool_id = aws_cognito_user_pool.this.id
+  # token exchange は Managed Login ドメインが要る（classic hosted UI は /oauth2/token の交換に非対応）。
+  managed_login_version = 2
 }
 
 # ── resource server（識別子＝aud 値）──
@@ -140,13 +142,14 @@ resource "aws_cognito_user_pool_client" "aggregator" {
   # token exchange 用。client_credentials を土台に置く（交換の client 認証に使う）。
   allowed_oauth_flows = ["client_credentials"]
 
+  # token exchange（RFC 8693）の認証フロー ALLOW_TOKEN_EXCHANGE_IMPERSONATION は、
+  # aws provider 5.x が explicit_auth_flows の enum に持たず validate が弾く。
+  # そこで apply 後に CLI/コンソールで付け、ここでは ignore_changes で Terraform に上書きさせない。
   explicit_auth_flows = ["ALLOW_REFRESH_TOKEN_AUTH"]
 
-  # TODO(token-exchange): RFC 8693 の grant
-  #   "urn:ietf:params:oauth:grant-type:token-exchange" をこのクライアントで有効化する設定は、
-  #   aws provider 5.x ではまだ素直な属性として出ていない可能性が高い。
-  #   apply 後にコンソール or AWS CLI（update-user-pool-client）で token exchange を有効化するか、
-  #   provider が対応していれば該当属性を足すこと。ここは「クライアントの枠」だけ作っている。
+  lifecycle {
+    ignore_changes = [explicit_auth_flows]
+  }
 
   depends_on = [
     aws_cognito_resource_server.mcp_a,
