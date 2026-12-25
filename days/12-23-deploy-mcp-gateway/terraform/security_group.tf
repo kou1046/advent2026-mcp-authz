@@ -18,7 +18,7 @@ resource "aws_security_group" "alb" {
 
 resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   security_group_id = aws_security_group.alb.id
-  description       = "インターネットから HTTPS"
+  description       = "https from internet"
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 443
   to_port           = 443
@@ -28,7 +28,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
 # HTTP は 443 へリダイレクトするためだけに開ける（alb.tf の listener 参照）
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
   security_group_id = aws_security_group.alb.id
-  description       = "インターネットから HTTP（443 へリダイレクト）"
+  description       = "http from internet; redirect to 443"
   cidr_ipv4         = "0.0.0.0/0"
   from_port         = 80
   to_port           = 80
@@ -37,7 +37,7 @@ resource "aws_vpc_security_group_ingress_rule" "alb_http" {
 
 resource "aws_vpc_security_group_egress_rule" "alb_all" {
   security_group_id = aws_security_group.alb.id
-  description       = "ALB → Envoy（10000）。all で十分"
+  description       = "egress all"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -51,7 +51,7 @@ resource "aws_security_group" "envoy" {
 
 resource "aws_vpc_security_group_ingress_rule" "envoy_from_alb" {
   security_group_id            = aws_security_group.envoy.id
-  description                  = "ALB からだけ 10000（ingress）"
+  description                  = "from ALB SG; 10000"
   referenced_security_group_id = aws_security_group.alb.id
   from_port                    = 10000
   to_port                      = 10000
@@ -60,7 +60,7 @@ resource "aws_vpc_security_group_ingress_rule" "envoy_from_alb" {
 
 resource "aws_vpc_security_group_egress_rule" "envoy_all" {
   security_group_id = aws_security_group.envoy.id
-  description       = "aggregator/adapter/collector＋NAT 経由の Cognito JWKS へ"
+  description       = "egress all; Cognito JWKS via NAT"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -74,7 +74,7 @@ resource "aws_security_group" "aggregator" {
 
 resource "aws_vpc_security_group_ingress_rule" "aggregator_from_envoy" {
   security_group_id            = aws_security_group.aggregator.id
-  description                  = "Envoy からだけ 9400"
+  description                  = "from Envoy SG; 9400"
   referenced_security_group_id = aws_security_group.envoy.id
   from_port                    = 9400
   to_port                      = 9400
@@ -83,7 +83,7 @@ resource "aws_vpc_security_group_ingress_rule" "aggregator_from_envoy" {
 
 resource "aws_vpc_security_group_egress_rule" "aggregator_all" {
   security_group_id = aws_security_group.aggregator.id
-  description       = "mcp-a/b/collector＋NAT 経由の Cognito token exchange へ"
+  description       = "egress all; Cognito token exchange via NAT"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -97,7 +97,7 @@ resource "aws_security_group" "adapter" {
 
 resource "aws_vpc_security_group_ingress_rule" "adapter_from_envoy" {
   security_group_id            = aws_security_group.adapter.id
-  description                  = "Envoy（ext_authz）からだけ 9200"
+  description                  = "from Envoy SG ext_authz; 9200"
   referenced_security_group_id = aws_security_group.envoy.id
   from_port                    = 9200
   to_port                      = 9200
@@ -106,7 +106,7 @@ resource "aws_vpc_security_group_ingress_rule" "adapter_from_envoy" {
 
 resource "aws_vpc_security_group_egress_rule" "adapter_all" {
   security_group_id = aws_security_group.adapter.id
-  description       = "collector＋NAT 経由の Verified Permissions へ"
+  description       = "egress all; Verified Permissions via NAT"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -120,7 +120,7 @@ resource "aws_security_group" "mcp" {
 
 resource "aws_vpc_security_group_ingress_rule" "mcp_from_aggregator" {
   security_group_id            = aws_security_group.mcp.id
-  description                  = "aggregator からだけ 9500"
+  description                  = "from aggregator SG; 9500"
   referenced_security_group_id = aws_security_group.aggregator.id
   from_port                    = 9500
   to_port                      = 9500
@@ -129,7 +129,7 @@ resource "aws_vpc_security_group_ingress_rule" "mcp_from_aggregator" {
 
 resource "aws_vpc_security_group_egress_rule" "mcp_all" {
   security_group_id = aws_security_group.mcp.id
-  description       = "collector＋NAT 経由の Cognito JWKS へ"
+  description       = "egress all; Cognito JWKS via NAT (mcp)"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
@@ -168,7 +168,7 @@ resource "aws_vpc_security_group_ingress_rule" "collector_otlp" {
 
 resource "aws_vpc_security_group_egress_rule" "collector_all" {
   security_group_id = aws_security_group.collector.id
-  description       = "NAT 経由の Honeycomb へ"
+  description       = "egress all; Honeycomb via NAT"
   cidr_ipv4         = "0.0.0.0/0"
   ip_protocol       = "-1"
 }
