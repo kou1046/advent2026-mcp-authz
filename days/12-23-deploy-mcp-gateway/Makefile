@@ -77,20 +77,25 @@ TF := terraform -chdir=terraform
 
 .PHONY: init plan apply output destroy deploy
 
+# .terraform が無いときだけ init（初回は自動、2回目以降は走らない＝重くない）。
+terraform/.terraform:
+	$(TF) init
+
+# provider 更新などで明示的に init し直したいとき。
 init:
 	$(TF) init
 
-plan:
+plan: terraform/.terraform
 	$(TF) plan
 
-apply:
+apply: terraform/.terraform
 	$(TF) apply
+
+destroy: terraform/.terraform
+	$(TF) destroy
 
 output:
 	$(TF) output
-
-destroy:
-	$(TF) destroy
 
 # apply で ECR まで作ってから、イメージを push（ECS タスクが起動する）。
 deploy: apply push
