@@ -9,7 +9,7 @@ variable "region" {
 
 variable "domain" {
   type        = string
-  description = "Cloudflare に載せた自分のドメイン（例：iwachan.dev）。MCP は <subdomain>.<domain> に出す。"
+  description = "Cloudflare に載せた自分のドメイン（例：example.com）。MCP は <subdomain>.<domain> に出す。"
 }
 
 variable "subdomain" {

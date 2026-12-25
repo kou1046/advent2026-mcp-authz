@@ -95,7 +95,7 @@ Cognito：issuer / JWKS / ログイン / 登録 / token exchange（VPC の外、
 
 ```
 export CLOUDFLARE_API_TOKEN=...      # Zone 読み取り・DNS 編集
-export TF_VAR_domain=iwachan.dev     # Cloudflare のドメイン
+export TF_VAR_domain=example.com     # Cloudflare のドメイン
 export TF_VAR_honeycomb_api_key=...  # Honeycomb ingest キー
 # 任意： export TF_VAR_subdomain=mcp / export TF_VAR_region=ap-northeast-1
 # AWS 資格はここに書かない（各自のシェルの AWS_PROFILE 等）
