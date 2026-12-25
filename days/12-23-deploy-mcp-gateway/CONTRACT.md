@@ -103,7 +103,7 @@ export TF_VAR_honeycomb_api_key=...  # Honeycomb ingest キー
 
 ## Terraform ファイル（AWS サービスごとに分ける）
 
-`deploy/aws/` に：`providers.tf` `variables.tf` `vpc.tf` `security_group.tf` `acm.tf` `alb.tf` `ecr.tf` `ecs.tf`（cluster/service connect/タスク定義/サービス）`cognito.tf` `verified_permissions.tf` `iam.tf` `ssm.tf`（secret）`cloudflare.tf`（DNS）`outputs.tf` ＋ `.envrc.template`。
+`terraform/` に：`providers.tf` `variables.tf` `locals.tf` `vpc.tf` `security_group.tf` `acm.tf` `alb.tf` `ecr.tf` `ecs.tf`（cluster/service connect/タスク定義/サービス）`cognito.tf` `verified_permissions.tf` `iam.tf` `ssm.tf`（secret）`cloudflare.tf`（DNS）`outputs.tf`。`.envrc.template` は day ルート。
 表現できる infra は極力 Terraform で（手作業ステップを残さない）。Honeycomb キー・Cognito secret は SSM Parameter Store（SecureString）に入れ、タスク定義の `secrets` で参照。
 
 ## 秘密・認証の線（図と一致）

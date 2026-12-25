@@ -29,7 +29,7 @@ internal/jwtverify/  JWT 検証（Day 19 流用）
 internal/obs/        OpenTelemetry のセットアップ
 deploy/envoy/     Envoy の Dockerfile ・設定テンプレ・entrypoint
 deploy/collector/ OTel コレクターの Dockerfile ・config
-deploy/aws/       Terraform（VPC / ALB / ECS / Cognito / AVP など。別途追加）
+terraform/        Terraform（VPC / ALB / ECS / Cognito / AVP / DNS）
 go.Dockerfile     Go 3サービス共通（--build-arg CMD で切替）
 Makefile          build / gen / tidy / ECR push
 ```
@@ -45,14 +45,14 @@ make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを EC
 
 ## apply（Terraform）
 
-デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `deploy/aws` の Terraform で行う。AWS 資格は **SSO セッション**から読む（`.envrc` には書かない）。
+デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `terraform/` の Terraform で行う。AWS 資格は **SSO セッション**から読む（`.envrc` には書かない）。
 
 ```sh
 aws sso login --profile <profile>
 cp .envrc.template .envrc     # day ルートで。CLOUDFLARE_API_TOKEN / TF_VAR_domain / TF_VAR_honeycomb_api_key を埋める
-direnv allow                  # または source .envrc（direnv は deploy/aws でも効く）
-cd deploy/aws && terraform init && terraform apply
-make -C ../.. push PLATFORM=linux/amd64   # ECR ができたら5イメージを push（account/region は SSO から自動）
+direnv allow                  # または source .envrc（direnv は terraform/ でも効く）
+cd terraform && terraform init && terraform apply
+make -C .. push PLATFORM=linux/amd64   # ECR ができたら5イメージを push（account/region は SSO から自動）
 ```
 
 apply 後、Cognito の **token exchange（RFC 8693）を有効化**する（provider で表現できないため手動。`cognito.tf` の TODO 参照）。output の `claude_client_id` / `claude_client_secret` / `mcp_url` で claude.ai にコネクター登録する。
