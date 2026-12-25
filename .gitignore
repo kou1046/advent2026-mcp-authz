@@ -15,7 +15,6 @@ docs/*/qiita/
 /days/*/.env
 # direnv（Cloudflare の API トークンなど）と、Terraform の状態（トンネルのトークンや合言葉が入る）
 /days/*/.envrc
-/days/*/deploy/*/.envrc
 /days/*/deploy/*/.terraform/
 /days/*/deploy/*/terraform.tfstate*
 # 攻撃者の道具（cmd/attacker）が register と loot の間で code_verifier などを引き継ぐファイル

@@ -1,4 +1,6 @@
 # cp .envrc.template .envrc して値を埋め、source .envrc（direnv なら direnv allow）。.envrc は commit しない。
+# このファイルは day ルート（Makefile と同列）に置く。direnv は上位ディレクトリも読むので、
+# deploy/aws で terraform を回すときもここの TF_VAR が効く。
 #
 # AWS 資格はここに書かない。各自のシェルの AWS_PROFILE 等から読む（例：export AWS_PROFILE=...）。
 
