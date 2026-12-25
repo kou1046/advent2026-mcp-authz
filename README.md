@@ -1,10 +1,10 @@
-# MCP の認可を、自作しながら学ぶ
+# MCP × OAuth × AuthZEN — 自作MCPでイマドキの認可を一通り試してみる
 
 MCP サーバーの認可を、SDK やマネージドのサービスに頼らず1つずつ自作しながら学んだ、25日ぶんの記録です。OAuth での入口の認可（認可サーバーの発見・クライアント登録・トークンの検証と交換）から、その先のアクセス制御（RBAC / ReBAC / ABAC、AuthZEN、OpenFGA）、そして全部をまとめた MCP gateway を AWS に立てるところまでを扱います。
 
 各回の解説は Qiita、動かせるコードと図はこのリポジトリにあります（記事は `docs/`、ラボのコードは `days/`）。
 
-アドベントカレンダー：https://qiita.com/advent-calendar/2026/mcp-authz
+Qiita アドベントカレンダー：[MCP × OAuth × AuthZEN（2026）](https://qiita.com/advent-calendar/2026/mcp-authz)
 
 ## 記事一覧
 
