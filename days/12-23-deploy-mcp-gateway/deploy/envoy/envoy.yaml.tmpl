@@ -1,0 +1,169 @@
+# MCP gateway の前段 Envoy（AWS 版）。claude.ai のような MCP クライアントは、ALB 越しに
+# ここ（:10000）を1台の MCP サーバーだと思って叩く。Envoy が検証と PEP を済ませ、通ったものだけ
+# 集約サーバー(aggregator)へ渡す。
+#
+#   リクエスト（Authorization: Bearer <aud=gateway のユーザートークン>）
+#     → jwt_authn : Cognito の JWKS で検証（署名・aud=gateway・iss・exp）。cognito:username を x-mcp-user に起こす。
+#     → ext_authz : body（JSON-RPC）ごと adapter(/ext_authz) に聞く。200 で通過、それ以外は弾く（403）。
+#     → router    : 通ったものだけ aggregator:9400 へ。
+#
+# この .tmpl を entrypoint.sh が envsubst で埋めて /etc/envoy/envoy.yaml にする。
+# 差し込む env：ISSUER_URL / JWKS_URI / AUD / RESOURCE_METADATA(JSON) /
+#               RESOURCE_METADATA_URL / COGNITO_HOST（JWKS クラスタの宛先ホスト）
+admin:
+  address:
+    socket_address: { address: 0.0.0.0, port_value: 9901 }
+
+static_resources:
+  listeners:
+  - name: ingress
+    address:
+      socket_address: { address: 0.0.0.0, port_value: 10000 }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: ingress_http
+
+          # トークン無し（401）には、resource metadata の在り処を WWW-Authenticate で教える。
+          local_reply_config:
+            mappers:
+            - filter:
+                status_code_filter:
+                  comparison:
+                    op: EQ
+                    value: { default_value: 401, runtime_key: unused }
+              headers_to_add:
+              - header:
+                  key: "WWW-Authenticate"
+                  value: 'Bearer resource_metadata="${RESOURCE_METADATA_URL}"'
+
+          # OTel トレーサー。span を OTLP gRPC で collector:4317 へ。
+          tracing:
+            provider:
+              name: envoy.tracers.opentelemetry
+              typed_config:
+                "@type": type.googleapis.com/envoy.config.trace.v3.OpenTelemetryConfig
+                grpc_service:
+                  envoy_grpc: { cluster_name: otel_collector }
+                  timeout: 1s
+                service_name: envoy
+
+          route_config:
+            name: local_route
+            virtual_hosts:
+            - name: gateway
+              domains: ["*"]
+              routes:
+              # discovery メタデータ。トークン無しでも読める公開エンドポイント（static response）。
+              - match: { path: "/.well-known/oauth-protected-resource" }
+                direct_response:
+                  status: 200
+                  # JSON は二重引用符を含むので、YAML は単一引用符で囲う（JSON 側に ' が無い前提）。
+                  body: { inline_string: '${RESOURCE_METADATA}' }
+                response_headers_to_add:
+                - header: { key: "content-type", value: "application/json" }
+                # この経路だけ ext_authz を外す（jwt は下の rules で元から任意）。
+                typed_per_filter_config:
+                  envoy.filters.http.ext_authz:
+                    "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute
+                    disabled: true
+              # それ以外は集約サーバーへ。
+              - match: { prefix: "/" }
+                route: { cluster: aggregator }
+
+          http_filters:
+
+          # ① トークンの検証。aud=gateway のユーザートークンだけを通す。通らなければ集約サーバーに届かない（401）。
+          - name: envoy.filters.http.jwt_authn
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+              providers:
+                cognito:
+                  issuer: "${ISSUER_URL}"
+                  audiences: ["${AUD}"]
+                  forward: true   # 集約サーバーが token exchange の subject_token に使うので、元トークンを残す。
+                  remote_jwks:
+                    http_uri:
+                      uri: "${JWKS_URI}"
+                      cluster: cognito_jwks
+                      timeout: 5s
+                    cache_duration: { seconds: 300 }
+                  # 検証した cognito:username を x-mcp-user に起こす。これが adapter の「誰か」。クライアントの偽装は潰れる。
+                  claim_to_headers:
+                  - { header_name: "x-mcp-user", claim_name: "cognito:username" }
+              rules:
+              # discovery は公開（requires 無し＝トークン不要）。
+              - match: { path: "/.well-known/oauth-protected-resource" }
+              # それ以外は Cognito のトークンが要る。
+              - match: { prefix: "/" }
+                requires: { provider_name: "cognito" }
+
+          # ② 通していいかの判定を adapter（AVP）に委譲。body（JSON-RPC）も渡す＝tool 名まで見える。
+          - name: envoy.filters.http.ext_authz
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthz
+              transport_api_version: V3
+              http_service:
+                server_uri:
+                  uri: "http://adapter:9200"
+                  cluster: adapter
+                  timeout: 2s
+                path_prefix: "/ext_authz"
+                authorization_request:
+                  allowed_headers:
+                    patterns:
+                    - { exact: "x-mcp-user" }
+                    - { exact: "content-type" }
+              with_request_body:
+                max_request_bytes: 65536
+                allow_partial_message: false
+              # adapter が落ちていたら通さない（fail-closed）。
+              failure_mode_allow: false
+
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+  clusters:
+  - name: aggregator
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: aggregator
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: aggregator, port_value: 9400 } } }
+  - name: adapter
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: adapter
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: adapter, port_value: 9200 } } }
+  # Cognito の JWKS を取りに行く先。TLS（443）。
+  - name: cognito_jwks
+    type: STRICT_DNS
+    load_assignment:
+      cluster_name: cognito_jwks
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: "${COGNITO_HOST}", port_value: 443 } } }
+    transport_socket:
+      name: envoy.transport_sockets.tls
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+        sni: "${COGNITO_HOST}"
+  # OTel コレクター（OTLP gRPC）。
+  - name: otel_collector
+    type: STRICT_DNS
+    typed_extension_protocol_options:
+      envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+        "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+        explicit_http_config:
+          http2_protocol_options: {}
+    load_assignment:
+      cluster_name: otel_collector
+      endpoints:
+      - lb_endpoints:
+        - endpoint: { address: { socket_address: { address: collector, port_value: 4317 } } }

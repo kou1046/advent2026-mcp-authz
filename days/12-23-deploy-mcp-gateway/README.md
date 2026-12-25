@@ -1,0 +1,46 @@
+# Day 23 — MCP gateway を AWS に出す
+
+Day 20 で自作した MCP gateway（Envoy ＋ 集約サーバー ＋ MCP サーバー2台）を、手を動かさず図にした Day 22 の構成どおりに AWS（ECS）へ出す回。issuer と PDP は、ローカルの自作から AWS マネージド（Cognito ／ Verified Permissions）へ置き換える。apply はしない（最後にユーザーが行う）。
+
+共有仕様は [`CONTRACT.md`](./CONTRACT.md) にある。Go と Terraform はそれに従う。
+
+## 構成（ざっくり）
+
+```
+claude.ai → ALB(443) → Envoy(10000) → 集約サーバー(9400) → MCP notes / MCP tasks(9500)
+                              └─(ext_authz)→ アダプタ(9200) → Verified Permissions
+各部品 → OTLP → OTel コレクター → Honeycomb
+Cognito：issuer / JWKS / ログイン / token exchange
+```
+
+- Envoy：検証（jwt_authn、Cognito の JWKS）と PEP（ext_authz → アダプタ）。設定は `envoy.yaml.tmpl` を起動時に envsubst で埋める。
+- アダプタ（adapter）：Envoy の ext_authz を受け、tool 単位で Verified Permissions の `IsAuthorized` に聞く。OpenAPI（`api/adapter.yaml`）から stub を生成。
+- 集約サーバー（aggregator）：2台の MCP を1台に束ね、backend ごとに Cognito の token exchange で aud を付け替える。
+- MCP サーバー（mcp）：`MCP_KIND=notes|tasks` で出し分け（notes は list_notes/read_note、tasks は list_tasks/add_task）。データはオンメモリ。
+
+## レイアウト
+
+```
+api/            OpenAPI（adapter.yaml）と生成コード（adapter.gen.go）
+cmd/adapter/    ext_authz → AVP IsAuthorized
+cmd/aggregator/ tools 集約 ＋ Cognito token exchange
+cmd/mcp/        MCP notes / tasks（env で出し分け）
+internal/jwtverify/  JWT 検証（Day 19 流用）
+internal/obs/        OpenTelemetry のセットアップ
+deploy/envoy/     Envoy の Dockerfile ・設定テンプレ・entrypoint
+deploy/collector/ OTel コレクターの Dockerfile ・config
+deploy/aws/       Terraform（VPC / ALB / ECS / Cognito / AVP など。別途追加）
+go.Dockerfile     Go 3サービス共通（--build-arg CMD で切替）
+Makefile          build / gen / tidy / ECR push
+```
+
+## 使う
+
+```sh
+make build   # go build ./...
+make gen     # OpenAPI から adapter のコードを再生成
+make tidy    # go mod tidy
+make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを ECR へ
+```
+
+デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `deploy/aws` の Terraform で行う。ユーザーが `.envrc` にドメインと Honeycomb キーを入れて apply する。

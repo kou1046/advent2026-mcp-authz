@@ -1,0 +1,25 @@
+# OTel コレクター。各部品（Envoy・adapter・aggregator・mcp-a/b）から OTLP を受け、
+# Honeycomb に流す。API キーは env HONEYCOMB_API_KEY（タスク定義の secrets で SSM から注入）。
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+
+exporters:
+  otlp/honeycomb:
+    endpoint: "api.honeycomb.io:443"
+    headers:
+      "x-honeycomb-team": "${env:HONEYCOMB_API_KEY}"
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/honeycomb]

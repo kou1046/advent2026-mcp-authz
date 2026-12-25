@@ -1,0 +1,105 @@
+openapi: 3.0.3
+info:
+  title: MCP Gateway Adapter (ext_authz)
+  description: >
+    Envoy の ext_authz から呼ばれるアダプタの口。Envoy が元リクエスト（MCP の
+    JSON-RPC body）とヘッダ x-mcp-user を転送する。body の method を見て、
+    tools/call のときだけ接頭辞つき tool 名で Verified Permissions に IsAuthorized。
+    許可なら 200、拒否なら 403。
+  version: 0.1.0
+
+paths:
+  /ext_authz:
+    post:
+      operationId: extAuthz
+      summary: Envoy ext_authz からの認可判定
+      parameters:
+        - $ref: '#/components/parameters/McpUser'
+      requestBody:
+        description: 転送された MCP の JSON-RPC リクエスト body。
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+      responses:
+        '200':
+          description: allow（このリクエストは通してよい）
+        '403':
+          description: deny（弾く）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Denied'
+
+  # Envoy の path_prefix: /ext_authz のため、/ext_authz/<元パス> の形でも届く。
+  # アダプタ側は同じ扱い（body と x-mcp-user だけ見る）。
+  /ext_authz/{rest}:
+    post:
+      operationId: extAuthzRest
+      summary: /ext_authz 配下（Envoy が元パスを後ろに付けた形）
+      parameters:
+        - name: rest
+          in: path
+          required: true
+          description: Envoy が後ろに付けた元リクエストのパス。
+          schema:
+            type: string
+        - $ref: '#/components/parameters/McpUser'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+      responses:
+        '200':
+          description: allow
+        '403':
+          description: deny
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Denied'
+
+  /healthz:
+    get:
+      operationId: healthz
+      summary: ヘルスチェック
+      responses:
+        '200':
+          description: ok
+
+components:
+  parameters:
+    McpUser:
+      name: x-mcp-user
+      in: header
+      required: false
+      description: Envoy の jwt_authn が cognito:username から起こした利用者名。
+      schema:
+        type: string
+  schemas:
+    JsonRpcRequest:
+      type: object
+      properties:
+        jsonrpc:
+          type: string
+        id: {}
+        method:
+          type: string
+        params:
+          type: object
+          properties:
+            name:
+              type: string
+              description: tools/call のときの、接頭辞つき tool 名（例 b__add_task）。
+          additionalProperties: true
+      additionalProperties: true
+    Denied:
+      type: object
+      properties:
+        reason:
+          type: string
+      required:
+        - reason
