@@ -77,21 +77,18 @@ TF := terraform -chdir=terraform
 
 .PHONY: init plan apply output destroy deploy
 
-# .terraform が無いときだけ init（初回は自動、2回目以降は走らない＝重くない）。
-terraform/.terraform:
-	$(TF) init
-
-# provider 更新などで明示的に init し直したいとき。
+# plan/apply/destroy の前に毎回 init する。provider/module を足したり更新したときに
+# 取りこぼさないため。init は冪等で、変化が無ければ速い。
 init:
 	$(TF) init
 
-plan: terraform/.terraform
+plan: init
 	$(TF) plan
 
-apply: terraform/.terraform
+apply: init
 	$(TF) apply
 
-destroy: terraform/.terraform
+destroy: init
 	$(TF) destroy
 
 output:
