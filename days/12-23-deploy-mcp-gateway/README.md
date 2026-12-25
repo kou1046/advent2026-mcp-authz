@@ -43,6 +43,13 @@ make tidy    # go mod tidy
 make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを ECR へ
 ```
 
+## 前提
+
+- **Cloudflare に自分のドメインが載っている**（ゾーンを管理している）。ACM の DNS 検証と、入口 `<subdomain>.<domain>` の CNAME に使う。
+- AWS アカウントと **SSO プロファイル**（`aws sso login` できる）。
+- Honeycomb のアカウントと **ingest キー**。
+- **Docker** 起動中（`make push` のイメージビルド用。Fargate は linux/amd64）。
+
 ## apply（Terraform）
 
 デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `terraform/` の Terraform で行う。AWS 資格は **SSO セッション**から読む（`.envrc` には書かない）。
