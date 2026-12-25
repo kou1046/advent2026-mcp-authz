@@ -40,7 +40,9 @@ Makefile          build / gen / tidy / ECR push
 make build   # go build ./...
 make gen     # OpenAPI から adapter のコードを再生成
 make tidy    # go mod tidy
-make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを ECR へ
+make apply   # infra：terraform init + apply
+make deploy  # app：5イメージを build/push して ECS を引き直す（account/region は SSO から自動）
+make output  # 出力（claude の client id/secret、mcp_url など）
 ```
 
 ## 前提
@@ -48,7 +50,7 @@ make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを EC
 - **Cloudflare に自分のドメインが載っている**（ゾーンを管理している）。ACM の DNS 検証と、入口 `<subdomain>.<domain>` の CNAME に使う。
 - AWS アカウントと **SSO プロファイル**（`aws sso login` できる）。
 - Honeycomb のアカウントと **ingest キー**。
-- **Docker** 起動中（`make push` のイメージビルド用。Fargate は linux/amd64）。
+- **Docker** 起動中（イメージビルド用。ホスト（Apple Silicon）でネイティブに arm64 を建てる＝Fargate も ARM64/Graviton。buildx は不要）。
 
 ## apply（Terraform）
 
@@ -58,8 +60,8 @@ make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを EC
 aws sso login --profile <profile>
 cp .envrc.template .envrc     # day ルートで。CLOUDFLARE_API_TOKEN / TF_VAR_domain / TF_VAR_honeycomb_api_key を埋める
 direnv allow                  # または source .envrc（direnv は terraform/ でも効く）
-cd terraform && terraform init && terraform apply
-make -C .. push   # ECR ができたら5イメージを push（arm64 ネイティブ、account/region は SSO から自動）
+make apply    # infra：VPC/ECS/Cognito/AVP/ALB/DNS
+make deploy   # app：5イメージを build/push して ECS を引き直す
 ```
 
 apply 後、Cognito の **token exchange（RFC 8693）を有効化**する（provider で表現できないため手動。`cognito.tf` の TODO 参照）。output の `claude_client_id` / `claude_client_secret` / `mcp_url` で claude.ai にコネクター登録する。

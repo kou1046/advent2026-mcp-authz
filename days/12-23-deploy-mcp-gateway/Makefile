@@ -9,8 +9,8 @@
 #   make push                  # 5イメージを ECR に push（account/region は SSO セッションから自動）
 #     → adapter / aggregator / mcp / envoy / collector
 #   必要なら上書き： make push AWS_REGION=... TAG=v1
-#   make plan / make apply     # Terraform（terraform/）の plan / apply
-#   make deploy                # apply してから push（ECR を作ってイメージを入れる）
+#   make plan / make apply     # infra のライフサイクル：Terraform（terraform/）の plan / apply
+#   make deploy                # app のライフサイクル：build/push して ECS を引き直す（apply は呼ばない）
 #   make output                # 出力（claude の client id/secret、mcp_url など）
 
 # account と region は aws sso login 中のセッションから取る（渡さなくてよい）。
@@ -22,6 +22,9 @@ TAG         ?= latest
 # 例：advent-mcp-gw/adapter。環境に合わせて REPO_NS を上書きする。
 REPO_NS     ?= advent-mcp-gw
 REGISTRY     = $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
+# ECS（app のライフサイクル用）。クラスタ名は Terraform の local.name と同じ。
+CLUSTER     ?= advent-mcp-gw
+SERVICES    := envoy adapter aggregator mcp-a mcp-b collector
 
 # Go 製（1つの go.Dockerfile を build-arg CMD で使い回す）。
 GO_CMDS  := adapter aggregator mcp
@@ -94,5 +97,13 @@ destroy: init
 output:
 	$(TF) output
 
-# apply で ECR まで作ってから、イメージを push（ECS タスクが起動する）。
-deploy: apply push
+# --- app のライフサイクル（infra は make apply 側）---
+
+# イメージを build/push して、ECS に新デプロイを促す。
+# 同じタグ(latest)を上書き push しても ECS は勝手に引き直さないので、force-new-deployment で引き直す。
+deploy: push
+	@for s in $(SERVICES); do \
+	  echo "redeploy $$s"; \
+	  aws ecs update-service --cluster $(CLUSTER) --service $$s \
+	    --force-new-deployment --region $(AWS_REGION) >/dev/null; \
+	done
