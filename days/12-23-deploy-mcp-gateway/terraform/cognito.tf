@@ -107,8 +107,13 @@ resource "aws_cognito_user_pool_client" "claude" {
 
   allowed_oauth_flows_user_pool_client = true
   allowed_oauth_flows                  = ["code"]
+  # claude.ai は openid 以外に標準 OIDC scope（email/profile/phone）も要求する。
+  # 許可しないと Cognito が invalid_scope を返し、claude.ai 側で「接続拒否」になる。
   allowed_oauth_scopes = [
     "openid",
+    "email",
+    "profile",
+    "phone",
     "${aws_cognito_resource_server.gateway.identifier}/invoke", # = https://<host>/mcp/invoke
   ]
 
