@@ -65,8 +65,14 @@ resource "aws_ecs_task_definition" "envoy" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task["envoy"].arn
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.task["envoy"].arn
 
   container_definitions = jsonencode([{
     name         = "envoy"
@@ -130,8 +136,14 @@ resource "aws_ecs_task_definition" "adapter" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.adapter.arn # IsAuthorized を持つ
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.adapter.arn # IsAuthorized を持つ
 
   container_definitions = jsonencode([{
     name         = "adapter"
@@ -193,8 +205,14 @@ resource "aws_ecs_task_definition" "aggregator" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task["aggregator"].arn
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.task["aggregator"].arn
 
   container_definitions = jsonencode([{
     name         = "aggregator"
@@ -260,8 +278,14 @@ resource "aws_ecs_task_definition" "mcp_a" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task["mcp"].arn
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.task["mcp"].arn
 
   container_definitions = jsonencode([{
     name         = "mcp-a"
@@ -325,8 +349,14 @@ resource "aws_ecs_task_definition" "mcp_b" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task["mcp"].arn
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.task["mcp"].arn
 
   container_definitions = jsonencode([{
     name         = "mcp-b"
@@ -390,8 +420,14 @@ resource "aws_ecs_task_definition" "collector" {
   network_mode             = "awsvpc"
   cpu                      = 256
   memory                   = 512
-  execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task["collector"].arn
+
+  # Apple Silicon でネイティブビルドするため Graviton(ARM64)。amd64 なら buildx/QEMU が要る。
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+  execution_role_arn = aws_iam_role.execution.arn
+  task_role_arn      = aws_iam_role.task["collector"].arn
 
   container_definitions = jsonencode([{
     name      = "collector"

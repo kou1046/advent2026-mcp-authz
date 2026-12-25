@@ -22,7 +22,6 @@ TAG         ?= latest
 # 例：advent-mcp-gw/adapter。環境に合わせて REPO_NS を上書きする。
 REPO_NS     ?= advent-mcp-gw
 REGISTRY     = $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
-PLATFORM    ?= linux/amd64
 
 # Go 製（1つの go.Dockerfile を build-arg CMD で使い回す）。
 GO_CMDS  := adapter aggregator mcp
@@ -61,15 +60,16 @@ push-go: $(addprefix push-,$(GO_CMDS))
 push-aux: $(addprefix push-,$(AUX))
 
 # Go 製：go.Dockerfile を CMD 違いで建て、ECR のリポジトリ名＝CMD 名に push。
+# ホスト(Apple Silicon)でネイティブに arm64 を建てる。Fargate も ARM64 なので buildx/QEMU 不要。
 $(addprefix push-,$(GO_CMDS)): push-%:
-	docker buildx build --platform $(PLATFORM) \
-	 -f go.Dockerfile --build-arg CMD=$* \
-	 -t $(REGISTRY)/$(REPO_NS)/$*:$(TAG) --push .
+	docker build -f go.Dockerfile --build-arg CMD=$* \
+	 -t $(REGISTRY)/$(REPO_NS)/$*:$(TAG) .
+	docker push $(REGISTRY)/$(REPO_NS)/$*:$(TAG)
 
 # 設定注入系：deploy/<名前>/Dockerfile を建て、同名リポジトリに push。
 $(addprefix push-,$(AUX)): push-%:
-	docker buildx build --platform $(PLATFORM) \
-	 -t $(REGISTRY)/$(REPO_NS)/$*:$(TAG) --push deploy/$*
+	docker build -t $(REGISTRY)/$(REPO_NS)/$*:$(TAG) deploy/$*
+	docker push $(REGISTRY)/$(REPO_NS)/$*:$(TAG)
 
 # --- Terraform（terraform/）---
 
