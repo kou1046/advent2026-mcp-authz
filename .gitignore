@@ -1,7 +1,11 @@
 .DS_Store
 *.bkp
 # go build で日ごとのディレクトリにできるバイナリ
+/days/*/build/
 /days/*/mcp
+/days/*/adapter
+/days/*/aggregator
+/days/*/collector
 /days/*/authserver
 /days/*/attacker
 /days/*/client
@@ -17,6 +21,8 @@ docs/*/qiita/
 /days/*/.envrc
 /days/*/deploy/*/.terraform/
 /days/*/deploy/*/terraform.tfstate*
+/days/*/terraform/.terraform/
+/days/*/terraform/terraform.tfstate*
 # 攻撃者の道具（cmd/attacker）が register と loot の間で code_verifier などを引き継ぐファイル
 /days/*/.attacker.json
 # Qiita 投稿用の原稿と画像（リポジトリには入れない）
@@ -24,3 +30,8 @@ docs/*/article.qiita.md
 docs/*/qiita-images/
 # 図の推敲ログ置き場（まとめ記事用の素材。リポジトリには入れない）
 /days/*/extra/
+
+# macOS / drawio バックアップ / Qiita 用 png 置き場
+.DS_Store
+*.bkp
+/docs/*/png/

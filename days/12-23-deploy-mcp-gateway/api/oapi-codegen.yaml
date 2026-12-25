@@ -1,0 +1,9 @@
+# oapi-codegen の設定。型と net/http 版サーバーインターフェースを生成する。
+package: api
+output: api/adapter.gen.go
+generate:
+  models: true
+  std-http-server: true
+  embedded-spec: false
+output-options:
+  skip-prune: true

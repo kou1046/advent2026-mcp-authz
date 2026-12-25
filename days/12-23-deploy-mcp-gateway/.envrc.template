@@ -1,0 +1,18 @@
+# cp .envrc.template .envrc して値を埋め、source .envrc（direnv なら direnv allow）。.envrc は commit しない。
+# このファイルは day ルート（Makefile と同列）に置く。direnv は上位ディレクトリも読むので、
+# deploy/aws で terraform を回すときもここの TF_VAR が効く。
+#
+# AWS 資格はここに書かない。各自のシェルの AWS_PROFILE 等から読む（例：export AWS_PROFILE=...）。
+
+# Cloudflare：Zone(読み取り) ＋ DNS(編集) の権限を持つ API トークン。
+export CLOUDFLARE_API_TOKEN=
+
+# Cloudflare に載せた自分のドメイン。入口は <subdomain>.<domain>（既定 mcp.<domain>）。
+export TF_VAR_domain=
+
+# Honeycomb の ingest キー（SSM SecureString に入り、collector が読む）。
+export TF_VAR_honeycomb_api_key=
+
+# 任意：
+# export TF_VAR_subdomain=mcp
+# export TF_VAR_region=ap-northeast-1
