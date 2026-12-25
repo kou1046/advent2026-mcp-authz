@@ -119,7 +119,8 @@ func (s *server) serve(w http.ResponseWriter, r *http.Request) {
 
 	// 届いたトークンを確かめる。aud が自分（MCP_AUD）でなければ 401。
 	// ＝ gateway が付け替えそこねた（宛先違いの）トークンは、ここで弾かれる。
-	ctx, span := obs.Tracer().Start(r.Context(), "verify")
+	// 集約サーバーが付けた traceparent を継ぐ。これで verify / tools/call が同じトレースに乗る。
+	ctx, span := obs.Tracer().Start(obs.Extract(r), "verify")
 	token := bearer(r.Header.Get("Authorization"))
 	claims, err := s.verifier.Verify(token, s.aud)
 	if err != nil {

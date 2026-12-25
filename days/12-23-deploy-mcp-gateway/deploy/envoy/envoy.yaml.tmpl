@@ -125,6 +125,9 @@ static_resources:
                     patterns:
                     - { exact: "x-mcp-user" }
                     - { exact: "content-type" }
+                    # trace 文脈も adapter(PDP) に渡す。これで PDP への問い合わせが 1 本のトレースに乗る。
+                    - { exact: "traceparent" }
+                    - { exact: "tracestate" }
               with_request_body:
                 max_request_bytes: 65536
                 allow_partial_message: false

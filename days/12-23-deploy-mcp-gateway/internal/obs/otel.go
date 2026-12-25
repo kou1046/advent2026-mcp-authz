@@ -7,11 +7,13 @@ package obs
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
@@ -62,7 +64,28 @@ func Setup(ctx context.Context, serviceName string) (func(context.Context) error
 	)
 	otel.SetTracerProvider(tp)
 
+	// W3C traceparent を extract / inject できるようにグローバル伝播器を登録する。
+	// これが無いと、各サービスが受け取った trace 文脈を継がず、毎回新しい root トレースを
+	// 立ててしまい、Honeycomb で 1 本に繋がらない（PEP→PDP→交換→MCP がバラバラになる）。
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+
 	return tp.Shutdown, nil
+}
+
+// Extract は、受信 HTTP リクエストのヘッダ（traceparent）から trace 文脈を取り出し、
+// それを載せた context を返す。各ハンドラはこの context から span を張ることで、
+// 上流（Envoy や集約サーバー）のトレースの続きになる。
+func Extract(r *http.Request) context.Context {
+	return otel.GetTextMapPropagator().Extract(r.Context(), propagation.HeaderCarrier(r.Header))
+}
+
+// Inject は、下流へ出す HTTP リクエストのヘッダに現在の trace 文脈（traceparent）を書き込む。
+// これで下流サービスが Extract したときに同じトレースの続きになる。
+func Inject(ctx context.Context, r *http.Request) {
+	otel.GetTextMapPropagator().Inject(ctx, propagation.HeaderCarrier(r.Header))
 }
 
 // Tracer は、このリポジトリ共通の名前でトレーサーを返す。

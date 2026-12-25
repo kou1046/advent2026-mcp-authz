@@ -138,7 +138,8 @@ func (a *aggregator) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	ctx := r.Context()
+	// Envoy が付けた traceparent を継ぐ。以降の span（exchange / backend 転送）はこの続きになる。
+	ctx := obs.Extract(r)
 	userToken := bearer(r.Header.Get("Authorization"))
 	body, _ := io.ReadAll(io.LimitReader(r.Body, maxBody))
 
@@ -368,6 +369,8 @@ func (a *aggregator) forward(ctx context.Context, b *backend, raw map[string]jso
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Accept", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+token)
+	// backend（mcp-a / mcp-b）へ trace 文脈を渡す。向こうが Extract して続きになる。
+	obs.Inject(ctx, httpReq)
 	resp, err := a.client.Do(httpReq)
 	if err != nil {
 		return nil, err

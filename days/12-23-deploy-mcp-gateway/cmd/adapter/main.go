@@ -144,7 +144,8 @@ func (a *adapter) decide(w http.ResponseWriter, r *http.Request, mcpUser *string
 		return
 	}
 
-	allowed, decision, err := a.isAuthorized(r.Context(), user, tool)
+	// Envoy が付けた traceparent を継ぐ。これで PDP への問い合わせが 1 本のトレースに乗る。
+	allowed, decision, err := a.isAuthorized(obs.Extract(r), user, tool)
 	if err != nil {
 		// AVP に聞けなかったら fail-closed。
 		a.logger.Error("IsAuthorized error", "user", user, "tool", tool, "err", err)

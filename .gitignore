@@ -3,6 +3,9 @@
 # go build で日ごとのディレクトリにできるバイナリ
 /days/*/build/
 /days/*/mcp
+/days/*/adapter
+/days/*/aggregator
+/days/*/collector
 /days/*/authserver
 /days/*/attacker
 /days/*/client
