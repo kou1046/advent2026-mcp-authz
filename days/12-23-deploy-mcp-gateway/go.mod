@@ -3,6 +3,7 @@ module github.com/kou1046/advent2026-mcp-authz/days/12-23-deploy-mcp-gateway
 go 1.26.5
 
 require (
+	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2/config v1.27.43
 	github.com/aws/aws-sdk-go-v2/service/verifiedpermissions v1.46.3
 	github.com/oapi-codegen/runtime v1.1.1

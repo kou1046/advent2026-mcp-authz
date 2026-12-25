@@ -1,6 +1,7 @@
 .DS_Store
 *.bkp
 # go build で日ごとのディレクトリにできるバイナリ
+/days/*/build/
 /days/*/mcp
 /days/*/authserver
 /days/*/attacker

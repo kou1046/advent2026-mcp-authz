@@ -34,6 +34,15 @@ resource "aws_cognito_user_pool" "this" {
   # token exchange は Essentials/Plus が要る（CONTRACT）。TF で明示しておく。
   user_pool_tier = "ESSENTIALS"
 
+  # トークン生成時に mcp-a/invoke・mcp-b/invoke をアクセストークンへ注入する（lambda.tf）。
+  # V2_0 でアクセストークンのスコープを編集できる（Essentials 以上）。
+  lambda_config {
+    pre_token_generation_config {
+      lambda_arn     = aws_lambda_function.pretoken.arn
+      lambda_version = "V2_0"
+    }
+  }
+
   # alice/bob 用に email 属性は任意（必須にしない）。
   schema {
     name                     = "email"
@@ -73,7 +82,7 @@ resource "aws_cognito_resource_server" "gateway" {
 
 # mcp-a：交換後の aud。
 resource "aws_cognito_resource_server" "mcp_a" {
-  identifier   = "mcp-a"
+  identifier   = local.mcp_a_aud
   name         = "mcp-a"
   user_pool_id = aws_cognito_user_pool.this.id
 
@@ -85,7 +94,7 @@ resource "aws_cognito_resource_server" "mcp_a" {
 
 # mcp-b：交換後の aud。
 resource "aws_cognito_resource_server" "mcp_b" {
-  identifier   = "mcp-b"
+  identifier   = local.mcp_b_aud
   name         = "mcp-b"
   user_pool_id = aws_cognito_user_pool.this.id
 

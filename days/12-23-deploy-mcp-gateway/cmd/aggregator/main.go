@@ -323,9 +323,12 @@ func (a *aggregator) doExchange(ctx context.Context, userToken, targetAud string
 	form.Set("subject_token", userToken)
 	form.Set("subject_token_type", "urn:ietf:params:oauth:token-type:access_token")
 	form.Set("requested_token_type", "urn:ietf:params:oauth:token-type:access_token")
-	// Cognito は resource server 識別子を audience で受ける（resource も併記しておく）。
+	// Cognito の token exchange はダウンスコープ専用。要求する scope は
+	//   (1) subject token が持っていて、かつ (2) audience の resource server に属する
+	// 必要がある。aud=mcp-a の token を得るには scope=mcp-a/invoke を要求する。
+	// subject 側の mcp-a/invoke・mcp-b/invoke は pre-token-gen Lambda が仕込んでいる。
 	form.Set("audience", targetAud)
-	form.Set("resource", targetAud)
+	form.Set("scope", targetAud+"/invoke")
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, a.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {

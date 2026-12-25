@@ -3,7 +3,7 @@
 # 集約サーバー(aggregator)へ渡す。
 #
 #   リクエスト（Authorization: Bearer <aud=gateway のユーザートークン>）
-#     → jwt_authn : Cognito の JWKS で検証（署名・aud=gateway・iss・exp）。cognito:username を x-mcp-user に起こす。
+#     → jwt_authn : Cognito の JWKS で検証（署名・aud=gateway・iss・exp）。username を x-mcp-user に起こす。
 #     → ext_authz : body（JSON-RPC）ごと adapter(/ext_authz) に聞く。200 で通過、それ以外は弾く（403）。
 #     → router    : 通ったものだけ aggregator:9400 へ。
 #
@@ -13,6 +13,14 @@
 admin:
   address:
     socket_address: { address: 0.0.0.0, port_value: 9901 }
+
+# ECS Service Connect は adapter / aggregator などの名前を /etc/hosts にだけ注入する（DNS には載らない）。
+# Envoy 既定の c-ares リゾルバは /etc/hosts を見ないので、これらが解決できず STRICT_DNS クラスタが空になり、
+# ext_authz が adapter に届かず fail-closed で 403 になる。libc の getaddrinfo を使うリゾルバに替えて /etc/hosts を読ませる。
+typed_dns_resolver_config:
+  name: envoy.network.dns_resolver.getaddrinfo
+  typed_config:
+    "@type": type.googleapis.com/envoy.extensions.network.dns_resolver.getaddrinfo.v3.GetAddrInfoDnsResolverConfig
 
 static_resources:
   listeners:
@@ -90,9 +98,10 @@ static_resources:
                       cluster: cognito_jwks
                       timeout: 5s
                     cache_duration: { seconds: 300 }
-                  # 検証した cognito:username を x-mcp-user に起こす。これが adapter の「誰か」。クライアントの偽装は潰れる。
+                  # 検証した username を x-mcp-user に起こす。これが adapter の「誰か」。クライアントの偽装は潰れる。
+                  # 注意：Cognito の「アクセストークン」の利用者名 claim は username。cognito:username は ID トークン側にしか無い。
                   claim_to_headers:
-                  - { header_name: "x-mcp-user", claim_name: "cognito:username" }
+                  - { header_name: "x-mcp-user", claim_name: "username" }
               rules:
               # discovery は公開（requires 無し＝トークン不要）。
               - match: { path: "/.well-known/oauth-protected-resource" }
@@ -129,6 +138,7 @@ static_resources:
   clusters:
   - name: aggregator
     type: STRICT_DNS
+    dns_lookup_family: V4_ONLY   # Service Connect は /etc/hosts に v4(127.255.x)/v6 両方を入れる。v4 に固定。
     load_assignment:
       cluster_name: aggregator
       endpoints:
@@ -136,6 +146,7 @@ static_resources:
         - endpoint: { address: { socket_address: { address: aggregator, port_value: 9400 } } }
   - name: adapter
     type: STRICT_DNS
+    dns_lookup_family: V4_ONLY
     load_assignment:
       cluster_name: adapter
       endpoints:
@@ -144,6 +155,9 @@ static_resources:
   # Cognito の JWKS を取りに行く先。TLS（443）。
   - name: cognito_jwks
     type: STRICT_DNS
+    # 既定の AUTO は IPv6(AAAA) を優先する。cognito-idp は AAAA を持つが、この VPC は IPv4 のみ
+    # （NAT は v4、v6 egress 無し）なので、v6 で繋ごうとして JWKS fetch が失敗する。v4 に固定する。
+    dns_lookup_family: V4_ONLY
     load_assignment:
       cluster_name: cognito_jwks
       endpoints:
@@ -157,6 +171,7 @@ static_resources:
   # OTel コレクター（OTLP gRPC）。
   - name: otel_collector
     type: STRICT_DNS
+    dns_lookup_family: V4_ONLY
     typed_extension_protocol_options:
       envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
         "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions

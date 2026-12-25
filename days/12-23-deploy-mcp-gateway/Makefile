@@ -31,12 +31,20 @@ GO_CMDS  := adapter aggregator mcp
 # 設定注入系（それぞれ専用の Dockerfile）。
 AUX      := envoy collector
 
-.PHONY: build gen tidy vet login push push-go push-aux $(addprefix push-,$(GO_CMDS)) $(addprefix push-,$(AUX))
+.PHONY: build lambda gen tidy vet login push push-go push-aux $(addprefix push-,$(GO_CMDS)) $(addprefix push-,$(AUX))
 
 # --- ローカル ---
 
 build:
 	go build ./...
+
+# Pre-Token-Generation Lambda（cmd/pretoken）を arm64 の bootstrap にして zip にする。
+# Terraform（terraform/lambda.tf）がこの zip を参照してデプロイする。make apply の前に回す。
+lambda:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o build/bootstrap ./cmd/pretoken
+	cd build && zip -q -FS pretoken.zip bootstrap
+	@echo "built build/pretoken.zip"
 
 vet:
 	go vet ./...
@@ -90,10 +98,10 @@ init:
 	@mkdir -p "$(TF_PLUGIN_CACHE_DIR)"
 	$(TF) init
 
-plan: init
+plan: lambda init
 	$(TF) plan
 
-apply: init
+apply: lambda init
 	$(TF) apply
 
 destroy: init
