@@ -1,6 +1,6 @@
 # Day 23 — MCP gateway を AWS（ECS）に出す。
 #
-# ローカルでのビルド・コード生成と、ECR へのイメージ push をまとめる。apply は Terraform（deploy/aws）側で。
+# ローカルのビルド・コード生成、ECR への push、Terraform（terraform/）の操作をまとめる。
 #
 # 使い方の例：
 #   make build                 # go build ./...
@@ -9,13 +9,16 @@
 #   make push                  # 5イメージを ECR に push（account/region は SSO セッションから自動）
 #     → adapter / aggregator / mcp / envoy / collector
 #   必要なら上書き： make push AWS_REGION=... TAG=v1
+#   make plan / make apply     # Terraform（terraform/）の plan / apply
+#   make deploy                # apply してから push（ECR を作ってイメージを入れる）
+#   make output                # 出力（claude の client id/secret、mcp_url など）
 
 # account と region は aws sso login 中のセッションから取る（渡さなくてよい）。
 # ?= と = の遅延評価なので、build/gen 等 AWS 不要のターゲットでは実行されない。
 AWS_ACCOUNT ?= $(shell aws sts get-caller-identity --query Account --output text)
 AWS_REGION  ?= $(shell aws configure get region)
 TAG         ?= latest
-# ECR のリポジトリ名の接頭辞。Terraform（deploy/aws）の local.name に合わせる。
+# ECR のリポジトリ名の接頭辞。Terraform（terraform/）の local.name に合わせる。
 # 例：advent-mcp-gw/adapter。環境に合わせて REPO_NS を上書きする。
 REPO_NS     ?= advent-mcp-gw
 REGISTRY     = $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
@@ -67,3 +70,27 @@ $(addprefix push-,$(GO_CMDS)): push-%:
 $(addprefix push-,$(AUX)): push-%:
 	docker buildx build --platform $(PLATFORM) \
 	 -t $(REGISTRY)/$(REPO_NS)/$*:$(TAG) --push deploy/$*
+
+# --- Terraform（terraform/）---
+
+TF := terraform -chdir=terraform
+
+.PHONY: init plan apply output destroy deploy
+
+init:
+	$(TF) init
+
+plan:
+	$(TF) plan
+
+apply:
+	$(TF) apply
+
+output:
+	$(TF) output
+
+destroy:
+	$(TF) destroy
+
+# apply で ECR まで作ってから、イメージを push（ECS タスクが起動する）。
+deploy: apply push
