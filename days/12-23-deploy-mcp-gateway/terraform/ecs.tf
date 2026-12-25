@@ -105,6 +105,13 @@ resource "aws_ecs_service" "envoy" {
   task_definition = aws_ecs_task_definition.envoy.arn
   desired_count   = 1
 
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
+
   network_configuration {
     subnets          = local.subnets
     security_groups  = [aws_security_group.envoy.id]
@@ -175,6 +182,13 @@ resource "aws_ecs_service" "adapter" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.adapter.arn
   desired_count   = 1
+
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
 
   network_configuration {
     subnets          = local.subnets
@@ -249,6 +263,13 @@ resource "aws_ecs_service" "aggregator" {
   task_definition = aws_ecs_task_definition.aggregator.arn
   desired_count   = 1
 
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
+
   network_configuration {
     subnets          = local.subnets
     security_groups  = [aws_security_group.aggregator.id]
@@ -319,6 +340,13 @@ resource "aws_ecs_service" "mcp_a" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.mcp_a.arn
   desired_count   = 1
+
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
 
   network_configuration {
     subnets          = local.subnets
@@ -391,6 +419,13 @@ resource "aws_ecs_service" "mcp_b" {
   task_definition = aws_ecs_task_definition.mcp_b.arn
   desired_count   = 1
 
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
+
   network_configuration {
     subnets          = local.subnets
     security_groups  = [aws_security_group.mcp.id]
@@ -459,6 +494,13 @@ resource "aws_ecs_service" "collector" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.collector.arn
   desired_count   = 1
+
+  # クラスタ既定に頼ると、ECS が live のサービスに strategy を埋め、config には無い状態になって
+  # 毎回「削除＝強制再作成」の差分が出る。各サービスに明示して live と一致させる。
+  capacity_provider_strategy {
+    capacity_provider = "FARGATE_SPOT"
+    weight            = 1
+  }
 
   network_configuration {
     subnets          = local.subnets
