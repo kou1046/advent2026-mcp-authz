@@ -43,4 +43,21 @@ make tidy    # go mod tidy
 make push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=<tag>   # 5イメージを ECR へ
 ```
 
-デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `deploy/aws` の Terraform で行う。ユーザーが `.envrc` にドメインと Honeycomb キーを入れて apply する。
+## apply（Terraform）
+
+デプロイ（VPC・ECS・Cognito・Verified Permissions・ALB・DNS）は `deploy/aws` の Terraform で行う。AWS 資格は **SSO セッション**から読む（`.envrc` には書かない）。
+
+```sh
+aws sso login --profile <profile>
+cd deploy/aws
+cp .envrc.template .envrc     # CLOUDFLARE_API_TOKEN / TF_VAR_domain / TF_VAR_honeycomb_api_key を埋める
+direnv allow                  # または source .envrc
+terraform init && terraform apply
+make -C ../.. push AWS_ACCOUNT=<id> AWS_REGION=<region> TAG=latest   # ECR ができたら5イメージを push
+```
+
+apply 後、Cognito の **token exchange（RFC 8693）を有効化**する（provider で表現できないため手動。`cognito.tf` の TODO 参照）。output の `claude_client_id` / `claude_client_secret` / `mcp_url` で claude.ai にコネクター登録する。
+
+### 秘密の扱い（検証用の割り切り）
+
+今回は検証用なので、Honeycomb キーと Cognito のクライアントシークレットを **SSM Parameter Store（SecureString）に Terraform から値ごと入れて**いる（`ssm.tf`）。本来は **Secrets Manager に値を手で入れ**、Terraform 側は `lifecycle { ignore_changes = [value] }` で値を管理させず参照だけにするのが正しい。SSM の value を Terraform が持つと、state・plan に秘密が載るため。

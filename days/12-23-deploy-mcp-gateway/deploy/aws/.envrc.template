@@ -6,7 +6,7 @@
 export CLOUDFLARE_API_TOKEN=
 
 # Cloudflare に載せた自分のドメイン。入口は <subdomain>.<domain>（既定 mcp.<domain>）。
-export TF_VAR_domain=iwachan.dev
+export TF_VAR_domain=
 
 # Honeycomb の ingest キー（SSM SecureString に入り、collector が読む）。
 export TF_VAR_honeycomb_api_key=
