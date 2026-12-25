@@ -31,9 +31,9 @@ resource "aws_ecs_cluster" "this" {
 
 resource "aws_ecs_cluster_capacity_providers" "this" {
   cluster_name       = aws_ecs_cluster.this.name
-  capacity_providers = ["FARGATE"]
+  capacity_providers = ["FARGATE", "FARGATE_SPOT"]
   default_capacity_provider_strategy {
-    capacity_provider = "FARGATE"
+    capacity_provider = "FARGATE_SPOT" # 検証用。コスト優先（中断あり）
     weight            = 1
   }
 }
@@ -98,7 +98,6 @@ resource "aws_ecs_service" "envoy" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.envoy.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets
@@ -164,7 +163,6 @@ resource "aws_ecs_service" "adapter" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.adapter.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets
@@ -232,7 +230,6 @@ resource "aws_ecs_service" "aggregator" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.aggregator.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets
@@ -298,7 +295,6 @@ resource "aws_ecs_service" "mcp_a" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.mcp_a.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets
@@ -364,7 +360,6 @@ resource "aws_ecs_service" "mcp_b" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.mcp_b.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets
@@ -428,7 +423,6 @@ resource "aws_ecs_service" "collector" {
   cluster         = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.collector.arn
   desired_count   = 1
-  launch_type     = "FARGATE"
 
   network_configuration {
     subnets          = local.subnets

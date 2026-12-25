@@ -6,16 +6,19 @@
 #   make build                 # go build ./...
 #   make gen                   # OpenAPI から adapter のコードを生成
 #   make tidy                  # go mod tidy
-#   make push AWS_ACCOUNT=123456789012 AWS_REGION=ap-northeast-1 TAG=v1
-#     → adapter / aggregator / mcp / envoy / collector の5イメージを ECR に push
+#   make push                  # 5イメージを ECR に push（account/region は SSO セッションから自動）
+#     → adapter / aggregator / mcp / envoy / collector
+#   必要なら上書き： make push AWS_REGION=... TAG=v1
 
-AWS_ACCOUNT ?= 000000000000
-AWS_REGION  ?= ap-northeast-1
+# account と region は aws sso login 中のセッションから取る（渡さなくてよい）。
+# ?= と = の遅延評価なので、build/gen 等 AWS 不要のターゲットでは実行されない。
+AWS_ACCOUNT ?= $(shell aws sts get-caller-identity --query Account --output text)
+AWS_REGION  ?= $(shell aws configure get region)
 TAG         ?= latest
 # ECR のリポジトリ名の接頭辞。Terraform（deploy/aws）の local.name に合わせる。
 # 例：advent-mcp-gw/adapter。環境に合わせて REPO_NS を上書きする。
 REPO_NS     ?= advent-mcp-gw
-REGISTRY    := $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
+REGISTRY     = $(AWS_ACCOUNT).dkr.ecr.$(AWS_REGION).amazonaws.com
 PLATFORM    ?= linux/amd64
 
 # Go 製（1つの go.Dockerfile を build-arg CMD で使い回す）。
