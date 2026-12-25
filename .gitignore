@@ -30,3 +30,8 @@ docs/*/article.qiita.md
 docs/*/qiita-images/
 # 図の推敲ログ置き場（まとめ記事用の素材。リポジトリには入れない）
 /days/*/extra/
+
+# macOS / drawio バックアップ / Qiita 用 png 置き場
+.DS_Store
+*.bkp
+/docs/*/png/

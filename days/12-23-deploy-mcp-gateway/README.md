@@ -1,10 +1,14 @@
 # Day 23 — MCP gateway を AWS に出す
 
+記事：https://qiita.com/kou1046/items/105521845734022ca7a5
+
 Day 20 で自作した MCP gateway（Envoy ＋ 集約サーバー ＋ MCP サーバー2台）を、手を動かさず図にした Day 22 の構成どおりに AWS（ECS）へ出す回。issuer と PDP は、ローカルの自作から AWS マネージド（Cognito ／ Verified Permissions）へ置き換える。apply はしない（最後にユーザーが行う）。
 
 共有仕様は [`CONTRACT.md`](./CONTRACT.md) にある。Go と Terraform はそれに従う。
 
 ## 構成（ざっくり）
+
+<p align="center"><img src="../../docs/12-23-deploy-mcp-gateway/images/ecs-architecture.drawio.svg" alt="（Day 22 再掲）AWS で手組みした MCP gateway の全体構成。VPC の public / private subnet に、クライアント（Alice・Bob）→ ALB → ECS の MCP gateway（検証/PEP・翻訳アダプタ・集約サーバー）→ private subnet の MCP サーバー A・B。右に AWS Verified Permissions（PDP）と Cognito（認可サーバー）。自作は赤、マネージドは AWS 公式アイコン。" width="640"></p>
 
 ```
 claude.ai → ALB(443) → Envoy(10000) → 集約サーバー(9400) → MCP notes / MCP tasks(9500)
