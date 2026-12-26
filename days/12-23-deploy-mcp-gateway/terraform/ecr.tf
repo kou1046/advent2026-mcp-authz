@@ -11,6 +11,10 @@ resource "aws_ecr_repository" "this" {
   name                 = "${local.name}/${each.key}" # 例：advent-mcp-gw/adapter
   image_tag_mutability = "MUTABLE"
 
+  # 検証用。make destroy のとき、push 済みイメージが残っていてもリポジトリごと消せるように。
+  # これが無いと RepositoryNotEmptyException で destroy が止まる。
+  force_delete = true
+
   image_scanning_configuration {
     scan_on_push = true
   }
